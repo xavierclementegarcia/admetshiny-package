@@ -38,7 +38,7 @@ rotatable bonds OR if both polarity conditions fail (TPSA > 140 AND
 HBA + HBD > 12).
 }
 \examples{
-\dontrun{
+\donttest{
 d <- data.frame(MW = 300, LogP = 2, TPSA = 80, MR = 90,
   "#H-bond acceptors" = 4, "#H-bond donors" = 2,
   "#Rotatable bonds" = 3, "#Heavy atoms" = 22, check.names = FALSE)

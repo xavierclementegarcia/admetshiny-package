@@ -24,8 +24,9 @@ InChIKeys or PubChem CIDs).
 }
 \examples{
 \dontrun{
-# This service requires an internet connection and may experience server outages;
- therefore, it is configured with dontrun (webchem)
+# This service requires a constant internet connection and may fail if the
+# server goes down. It may also involve long wait times. That's the main
+# reason for using dontrun in this case.
 ids <- c("aspirin", "ibuprofen")
 smiles <- getSmilesFromIdentifiers(ids, from = "name")
 }

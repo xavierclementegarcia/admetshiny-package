@@ -5,11 +5,19 @@
 # Trained from 882 experimental compounds from Metrabase
 # (Journal of Cheminformatics, 2015, 7:21).
 #
-# The model uses 9 physicochemical descriptors calculated by CDK:
-# MW, LogP (ALogP), TPSA, HBD, HBA, RB, HeavyAtoms, AromAtoms, MR
+# IMPORTANTE: los 9 descriptores fisicoquimicos se calcularon con RDKit
+# (Python), NO con CDK. Si esta funcion se usa junto con un pipeline que
+# calcula descriptores via rcdk/CDK, los valores de ALogP, TPSA y MR de
+# CDK pueden diferir numericamente de los de RDKit y sesgar la prediccion.
+# Asegurar que el llamador use RDKit (o descriptores validados como
+# equivalentes) antes de invocar esta funcion:
+# MW, LogP (Crippen/RDKit), TPSA, HBD, HBA, RB, HeavyAtoms, AromAtoms, MR
 #
 # Model: Random Forest, 100 trees, max depth = 10
-# 5-fold CV: accuracy = 0.6939, MCC = 0.3825
+# 5-fold CV:       accuracy = 0.6939 +/- 0.0246
+#                  MCC      = 0.3825 +/- 0.0501
+# Out-of-fold:     accuracy = 0.6939, MCC = 0.3815
+#                  sensitivity = 0.7700, specificity = 0.6054
 #
 # Feature importances:
 #   MR          : 0.1833
@@ -21,10 +29,9 @@
 #   RB          : 0.0812
 #   HBA         : 0.0624
 #   HBD         : 0.0530
-#
-# This model replaces the previous heuristic based on Seelig (1998) and
-# Didziapetris (2003), which had 55% accuracy and 35% sensitivity.
-# The Random Forest achieves 69% accuracy and 70% sensitivity.
+# ---------------------------------------------------------------------------
+
+## Random Forest trees (100 trees, each stored as parallel arrays)
 # ---------------------------------------------------------------------------
 
 ## Random Forest trees for P-gp substrate prediction

@@ -1,8 +1,8 @@
 Type: Package
 Package: admetshiny
 Title: Interactive ADMET and Drug-Likeness Analysis of Small Molecules
-Version: 1.0.0
-Date: 2026-08-29
+Version: 1.0.1
+Date: 2026-10-24
 Authors@R: 
     person("Xavier Clemente", "Garcia Cevallos", , "xgarcia@unicauca.edu.co", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-3284-2363"))
@@ -22,7 +22,7 @@ Description: Provides an interactive Shiny application and a toolbox of
     AGglomerative NESting (AGNES) clustering to support compound
     prioritization in early-stage drug discovery.
 License: MIT + file LICENSE
-URL: https://github.com/xavierclementegarcia/admetshiny
+URL: https://xavierclementegarcia.github.io/ADMETShiny/
 BugReports: https://github.com/xavierclementegarcia/admetshiny/issues
 Depends:
     R (>= 3.5.0)
@@ -48,15 +48,18 @@ Imports:
     tools,
     utils,
     uwot,
+    vegan,
     viridisLite,
     webchem
 Suggests:
     knitr,
+    spelling,
     testthat
 VignetteBuilder: 
     knitr
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 SystemRequirements: Java (>= 8); only required for the optional CDK-based
     descriptor calculation (rcdk) module.
+Language: en-US
