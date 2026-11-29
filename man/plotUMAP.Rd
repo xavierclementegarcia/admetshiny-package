@@ -11,7 +11,9 @@ plotUMAP(
   label_by = "None",
   n_neighbors = 15,
   min_dist = 0.1,
-  scale_data = TRUE
+  scale_data = TRUE,
+  console_stats = TRUE,
+  permutations = 999
 )
 }
 \arguments{
@@ -30,6 +32,12 @@ Default 15.}
 Default 0.1.}
 
 \item{scale_data}{Logical. Whether to scale variables. Default \code{TRUE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
+
+\item{permutations}{Integer. Number of permutations for PERMANOVA.
+Default \code{999}. Use \code{9999} for publication quality.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -41,8 +49,30 @@ labelled. Requires the suggested packages \pkg{uwot} and \pkg{ggrepel}.
 }
 \examples{
 \donttest{
-d <- data.frame(MW = c(300, 400, 500,600), LogP = c(2, 3, 4,1),
-  TPSA = c(60, 80, 100,40), group = c("A", "A", "B", "B"))
-plotUMAP(d, variables = c("MW", "LogP", "TPSA"), color_by = "group")
+## 1. Two-group UMAP with PERMANOVA
+set.seed(42)
+d <- data.frame(
+  MW = c(rnorm(25, 350, 50), rnorm(25, 500, 50)),
+  LogP = c(rnorm(25, 2.5, 1), rnorm(25, 4.5, 1)),
+  TPSA = c(rnorm(25, 70, 20), rnorm(25, 100, 20)),
+  group = rep(c("A", "B"), each = 25))
+plotUMAP(d, variables = c("MW", "LogP", "TPSA"),
+         color_by = "group", n_neighbors = 10)
+
+## 2. Four-group UMAP
+d4 <- data.frame(
+  MW = c(rnorm(10, 300, 30), rnorm(10, 400, 30),
+         rnorm(10, 500, 30), rnorm(10, 600, 30)),
+  LogP = c(rnorm(10, 1, 0.5), rnorm(10, 2, 0.5),
+           rnorm(10, 4, 0.5), rnorm(10, 5, 0.5)),
+  TPSA = c(rnorm(10, 50, 10), rnorm(10, 70, 10),
+           rnorm(10, 90, 10), rnorm(10, 110, 10)),
+  group = rep(c("A", "B", "C", "D"), each = 10))
+plotUMAP(d4, variables = c("MW", "LogP", "TPSA"),
+         color_by = "group", n_neighbors = 8)
+
+## 3. Suppress console statistics
+plotUMAP(d, variables = c("MW", "LogP", "TPSA"),
+         color_by = "group", console_stats = FALSE)
 }
 }

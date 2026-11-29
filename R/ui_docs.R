@@ -62,7 +62,7 @@ docs_tab <- function() {
                                       "ADMETShiny uses dual polygon systems:"),
                                tags$ul(style = "color:#555; line-height: 1.8; padding-left: 20px;",
                                        tags$li(tags$b("Official WLOGP polygons:"), " Used when the data contains a WLOGP column. These are the original coordinates from Daina & Zoete (2016) Data S3."),
-                                       tags$li(tags$b("ALogP-trained polygons:"), " Used when WLOGP is not available (CDK, ADMET Master). Trained from 439 molecules using Monte Carlo optimization. Independently validated against 632 HIA and 240 BBB experimental compounds from Daina's dataset (HIA: 90.5% accuracy, MCC=0.525; BBB: 82.9% accuracy, MCC=0.643).")
+                                       tags$li(tags$b("ALogP-trained polygons:"), " Used when WLOGP is not available (CDK, ADMET Master). Trained using Monte Carlo optimization. Independently validated against 527 HIA and 207 BBB experimental compounds from Daina's dataset (HIA: n= 527 (5-fold CV: Accuracy 0.8804 \u00b1 0.0104, MCC 0.5704 \u00b1 0.0253)); (BBB: n=207 (5-fold CV: Accuracy 0.8652 \u00b1 0.0376, MCC 0.7243 \u00b1 0.0762)).")
                                ),
 
                                tags$hr(),
@@ -70,7 +70,7 @@ docs_tab <- function() {
                                tags$p(style = "color:#555;",
                                       "P-glycoprotein (P-gp/ABCB1) substrate prediction uses a Random Forest model (100 trees, max depth 10) trained from 882 experimental compounds from Metrabase (J. Cheminformatics 2015, 7:21)."),
                                tags$p(style = "color:#555;",
-                                      "The model uses 9 CDK descriptors (MW, LogP, TPSA, HBD, HBA, RB, HeavyAtoms, AromAtoms, MR) and achieves 69.4% cross-validated accuracy (MCC=0.383), significantly improving over the previous heuristic (55% accuracy, MCC=0.145)."),
+                                      "The model uses 9 CDK descriptors (MW, LogP, TPSA, HBD, HBA, RB, HeavyAtoms, AromAtoms, MR). Trained on RDKit descriptors; applied with CDK descriptors as a validated approximation and achieves 69.4% cross-validated accuracy (MCC=0.383), significantly improving over the previous heuristic (55% accuracy, MCC=0.145)."),
                                tags$p(style = "color:#555;",
                                       "The model is stored as pure R code (100 decision trees as parallel arrays) and requires no Python or external ML packages at runtime."),
 

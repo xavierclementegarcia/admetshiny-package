@@ -4,7 +4,8 @@
 \name{admetshiny-package}
 \alias{admetshiny}
 \alias{admetshiny-package}
-\title{admetshiny: Interactive ADMET and Drug-Likeness Analysis}
+\title{\if{html}{\figure{hexicon.png}{options: width=70 alt="admetshiny hex logo"}}
+admetshiny: Interactive ADMET and Drug-Likeness Analysis}
 \description{
 The \pkg{admetshiny} package provides an interactive Shiny application and a
 collection of R functions for the management, calculation, filtering,

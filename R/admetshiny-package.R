@@ -1,4 +1,7 @@
+
+#' \if{html}{\figure{hexicon.png}{options: width=70 alt="admetshiny hex logo"}}
 #' admetshiny: Interactive ADMET and Drug-Likeness Analysis
+#'
 #'
 #' The \pkg{admetshiny} package provides an interactive Shiny application and a
 #' collection of R functions for the management, calculation, filtering,
@@ -80,11 +83,28 @@
 #' @importFrom dplyr filter mutate select
 #' @importFrom magrittr %>%
 #' @importFrom DT DTOutput renderDT
-#' @importFrom stats prcomp cor complete.cases as.dist median sd setNames var dist hclust as.dendrogram heatmap as.hclust cophenetic rect.hclust kruskal.test quantile shapiro.test wilcox.test
-#' @importFrom utils read.csv write.csv head
+#' @importFrom stats prcomp cor cor.test complete.cases as.dist median sd setNames var dist hclust as.dendrogram heatmap as.hclust cophenetic rect.hclust kruskal.test quantile shapiro.test wilcox.test pairwise.wilcox.test p.adjust anova
+#' @importFrom utils read.csv write.csv head combn capture.output
 #' @importFrom grDevices rainbow colorRampPalette
-#' @importFrom graphics legend par layout image axis mtext
+#' @importFrom graphics legend par layout image axis mtext plot
 #' @importFrom grid unit
+#' @importFrom cli cli_h1 cli_h3 cli_text cli_alert_info cli_alert_success cli_alert_warning
+#' @importFrom cluster agnes
+#' @importFrom dendextend set color_branches color_labels
+#' @importFrom dunn.test dunn.test
+#' @importFrom fingerprint fp.sim.matrix
+#' @importFrom fmsb radarchart
+#' @importFrom GGally ggparcoord
+#' @importFrom ggrepel geom_text_repel
+#' @importFrom openxlsx read.xlsx write.xlsx
+#' @importFrom pheatmap pheatmap
+#' @importFrom rcdk parse.smiles get.fingerprint get.atoms convert.implicit.to.explicit do.aromaticity set.atom.types eval.desc
+#' @importFrom rmarkdown render html_document pdf_document word_document
+#' @importFrom Rtsne Rtsne
+#' @importFrom tools file_ext
+#' @importFrom uwot umap
+#' @importFrom viridisLite viridis magma inferno
+#' @importFrom webchem get_cid pc_prop
 "_PACKAGE"
 
 # ---------------------------------------------------------------------------

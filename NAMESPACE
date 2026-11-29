@@ -38,11 +38,31 @@ importFrom(DT,
   DTOutput,
   renderDT
 )
+importFrom(GGally,ggparcoord)
+importFrom(Rtsne,Rtsne)
+importFrom(cli,
+  cli_alert_info,
+  cli_alert_success,
+  cli_alert_warning,
+  cli_h1,
+  cli_h3,
+  cli_text
+)
+importFrom(cluster,agnes)
+importFrom(dendextend,
+  color_branches,
+  color_labels,
+  set
+)
 importFrom(dplyr,
   filter,
   mutate,
   select
 )
+importFrom(dunn.test,dunn.test)
+importFrom(fingerprint,fp.sim.matrix)
+importFrom(fmsb,radarchart)
+importFrom(ggrepel,geom_text_repel)
 importFrom(grDevices,
   colorRampPalette,
   rainbow
@@ -53,22 +73,47 @@ importFrom(graphics,
   layout,
   legend,
   mtext,
-  par
+  par,
+  plot
 )
 importFrom(grid,unit)
 importFrom(magrittr,"%>%")
+importFrom(openxlsx,
+  read.xlsx,
+  write.xlsx
+)
+importFrom(pheatmap,pheatmap)
+importFrom(rcdk,
+  convert.implicit.to.explicit,
+  do.aromaticity,
+  eval.desc,
+  get.atoms,
+  get.fingerprint,
+  parse.smiles,
+  set.atom.types
+)
+importFrom(rmarkdown,
+  html_document,
+  pdf_document,
+  render,
+  word_document
+)
 importFrom(stats,
+  anova,
   as.dendrogram,
   as.dist,
   as.hclust,
   complete.cases,
   cophenetic,
   cor,
+  cor.test,
   dist,
   hclust,
   heatmap,
   kruskal.test,
   median,
+  p.adjust,
+  pairwise.wilcox.test,
   prcomp,
   quantile,
   rect.hclust,
@@ -78,8 +123,21 @@ importFrom(stats,
   var,
   wilcox.test
 )
+importFrom(tools,file_ext)
 importFrom(utils,
+  capture.output,
+  combn,
   head,
   read.csv,
   write.csv
+)
+importFrom(uwot,umap)
+importFrom(viridisLite,
+  inferno,
+  magma,
+  viridis
+)
+importFrom(webchem,
+  get_cid,
+  pc_prop
 )

@@ -1,8 +1,8 @@
 Type: Package
 Package: admetshiny
 Title: Interactive ADMET and Drug-Likeness Analysis of Small Molecules
-Version: 1.0.1
-Date: 2026-10-24
+Version: 1.1.0
+Date: 2026-11-28
 Authors@R: 
     person("Xavier Clemente", "Garcia Cevallos", , "xgarcia@unicauca.edu.co", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-3284-2363"))
@@ -49,7 +49,11 @@ Imports:
     utils,
     uwot,
     vegan,
+    dendextend,
+    dunn.test,
     viridisLite,
+    cli,
+    pheatmap,
     webchem
 Suggests:
     knitr,
@@ -58,6 +62,7 @@ Suggests:
 VignetteBuilder: 
     knitr
 Config/roxygen2/version: 8.1.1
+Config/testthat/edition: 3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 SystemRequirements: Java (>= 8); only required for the optional CDK-based

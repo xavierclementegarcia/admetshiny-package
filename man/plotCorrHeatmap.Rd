@@ -7,7 +7,9 @@
 plotCorrHeatmap(
   data,
   props = c("MW", "LogP", "TPSA", "MR", "#H-bond acceptors", "#H-bond donors",
-    "#Rotatable bonds", "#Heavy atoms")
+    "#Rotatable bonds", "#Heavy atoms"),
+  method = "pearson",
+  console_stats = TRUE
 )
 }
 \arguments{
@@ -15,16 +17,35 @@ plotCorrHeatmap(
 
 \item{props}{Character vector of property column names. Defaults to a set
 of common descriptors.}
+
+\item{method}{Character. Correlation method: one of \code{"pearson"}
+(default) or \code{"spearman"}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
 }
 \value{
 A \pkg{ggplot2} object.
 }
 \description{
-Produces a heatmap of the Pearson correlation between key physicochemical
-properties.
+Produces a heatmap of the correlation (Pearson or Spearman) between key
+physicochemical properties, with significance asterisks in each cell.
 }
 \examples{
-d <- data.frame(MW = c(300, 400, 500), LogP = c(2, 3, 4),
-  TPSA = c(60, 80, 100))
+## 1. Default: Pearson correlation with significance asterisks
+d <- data.frame(
+  MW = c(300, 400, 500, 350, 450, 380, 420, 480),
+  LogP = c(2, 3, 4, 2.5, 3.5, 2.8, 3.2, 3.8),
+  TPSA = c(60, 80, 100, 70, 90, 65, 75, 95),
+  MR = c(70, 90, 110, 80, 100, 75, 85, 105))
 plotCorrHeatmap(d)
+
+## 2. Spearman rank correlation
+plotCorrHeatmap(d, method = "spearman")
+
+## 3. Custom property set
+plotCorrHeatmap(d, props = c("MW", "LogP", "TPSA"))
+
+## 4. Suppress console statistics
+plotCorrHeatmap(d, console_stats = FALSE)
 }

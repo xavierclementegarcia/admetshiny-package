@@ -9,7 +9,12 @@ plotTanimoto(
   smiles_col,
   label_col = NULL,
   max_n = 40,
-  method = "average"
+  method = "average",
+  k = 4,
+  dendro_style = "vertical",
+  line_width = 1.5,
+  label_size = 0.8,
+  palette = "default"
 )
 }
 \arguments{
@@ -25,6 +30,21 @@ or \code{NULL} to use the SMILES themselves.}
 \item{method}{Character. AGNES linking method: one of \code{"average"},
 \code{"complete"}, \code{"single"}, \code{"ward"}. Default
 \code{"average"}.}
+
+\item{k}{Integer. Number of clusters to highlight with coloured rectangles
+on the dendrogram. Set to 0 to disable. Default \code{4}.}
+
+\item{dendro_style}{Character. Dendrogram orientation: one of
+\code{"vertical"} (default), \code{"horizontal"}.}
+
+\item{line_width}{Numeric. Branch line width. Default \code{1.5}.}
+
+\item{label_size}{Numeric. Label font size (cex). Default \code{0.8}.}
+
+\item{palette}{Character. Colour palette for cluster branches and labels.
+One of \code{"default"}, \code{"viridis"}, \code{"magma"}, \code{"inferno"},
+\code{"RdBu"}, \code{"Set1"}, \code{"Set2"}, \code{"Dark2"},
+\code{"Spectral"}. Default \code{"default"}.}
 }
 \value{
 Invisibly the Tanimoto similarity matrix.
@@ -37,12 +57,65 @@ working Java JDK (for \pkg{rcdk}).
 }
 \examples{
 \donttest{
-d <- data.frame(
+## 1. Basic: 5 simple molecules with average linkage (UPGMA)
+d1 <- data.frame(
   Name = c("ethanol", "aspirin", "benzene", "toluene", "phenol"),
   SMILES = c("CCO", "CC(=O)Oc1ccccc1C(=O)O", "c1ccccc1",
             "Cc1ccccc1", "Oc1ccccc1"),
   stringsAsFactors = FALSE)
-plotTanimoto(d, smiles_col = "SMILES", label_col = "Name")
+plotTanimoto(d1, smiles_col = "SMILES", label_col = "Name")
+
+## 2. Drug-like molecules: NSAIDs + xanthines + aromatics (10 molecules)
+d2 <- data.frame(
+  Name = c("Aspirin", "Ibuprofen", "Paracetamol", "Naproxen",
+           "Caffeine", "Theophylline",
+           "Benzene", "Toluene", "Phenol", "Aniline"),
+  SMILES = c(
+    "CC(=O)Oc1ccccc1C(=O)O",
+    "CC(C)Cc1ccc(C(C)C(=O)O)cc1",
+    "CC(=O)Nc1ccc(O)cc1",
+    "COc1ccc2cc(C(C)C(=O)O)ccc2c1",
+    "Cn1c(=O)c2c(ncn2C)n(C)c1=O",
+    "Cn1cnc2c1c(=O)[nH]c(=O)n2C",
+    "c1ccccc1",
+    "Cc1ccccc1",
+    "Oc1ccccc1",
+    "Nc1ccccc1"),
+  stringsAsFactors = FALSE)
+
+## 2a. Average linkage (UPGMA) — balanced clustering
+plotTanimoto(d2, smiles_col = "SMILES", label_col = "Name",
+             method = "average")
+
+## 2b. Complete linkage — tight, compact clusters
+plotTanimoto(d2, smiles_col = "SMILES", label_col = "Name",
+             method = "complete")
+
+## 2c. Single linkage — chaining effect (nearest neighbour)
+plotTanimoto(d2, smiles_col = "SMILES", label_col = "Name",
+             method = "single")
+
+## 2d. Ward linkage — minimizes within-cluster variance
+plotTanimoto(d2, smiles_col = "SMILES", label_col = "Name",
+             method = "ward")
+
+## 3. Without names — uses SMILES as labels (6 molecules)
+d3 <- data.frame(
+  SMILES = c("CCO", "CC(C)O", "c1ccccc1", "Cc1ccccc1",
+             "Oc1ccccc1", "CC(=O)c1ccccc1"),
+  stringsAsFactors = FALSE)
+plotTanimoto(d3, smiles_col = "SMILES")
+
+## 4. Large dataset with max_n limit (only first 8 of 12 are plotted)
+d4 <- data.frame(
+  Name = c("M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8",
+           "M9", "M10", "M11", "M12"),
+  SMILES = c(
+    "CCO", "CC(C)O", "CCC(C)O", "CCCCO",
+    "c1ccccc1", "Cc1ccccc1", "CCc1ccccc1", "CCCc1ccccc1",
+    "Oc1ccccc1", "CC(=O)c1ccccc1", "Oc1ccc(O)cc1", "Cc1ccc(O)cc1"),
+  stringsAsFactors = FALSE)
+plotTanimoto(d4, smiles_col = "SMILES", label_col = "Name", max_n = 8)
 }
 }
 \references{

@@ -15,8 +15,9 @@ NULL
 
 #' @rdname admetshiny-constants
 #' @keywords internal
-ADMETSHINY_VERSION <- "1.0.1"
+ADMETSHINY_VERSION <- "1.1.0"
 
 #' @rdname admetshiny-constants
 #' @keywords internal
 ADMETSHINY_CODENAME <- "Espeletia hartwegiana"
+

@@ -4,7 +4,14 @@
 \alias{plotParallel}
 \title{Parallel coordinates plot}
 \usage{
-plotParallel(data, variables, color_by = NULL, scale_data = TRUE)
+plotParallel(
+  data,
+  variables,
+  color_by = NULL,
+  scale_data = TRUE,
+  console_stats = TRUE,
+  permutations = 999
+)
 }
 \arguments{
 \item{data}{A data.frame with numeric property columns.}
@@ -16,6 +23,12 @@ plotParallel(data, variables, color_by = NULL, scale_data = TRUE)
 
 \item{scale_data}{Logical. Whether to standardize variables. Default
 \code{TRUE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
+
+\item{permutations}{Integer. Number of permutations for PERMANOVA.
+Default \code{999}. Use \code{9999} for publication quality.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -27,8 +40,28 @@ optionally coloured by a grouping variable. Requires the suggested package
 }
 \examples{
 \donttest{
-d <- data.frame(MW = c(300, 400, 500), LogP = c(2, 3, 4),
-  TPSA = c(60, 80, 100), group = c("A", "A", "B"))
+## 1. Two-group parallel coordinates with PERMANOVA
+d <- data.frame(
+  MW = c(300, 400, 500, 350, 450, 380),
+  LogP = c(2, 3, 4, 2.5, 3.5, 2.8),
+  TPSA = c(60, 80, 100, 70, 90, 65),
+  group = c("A", "A", "A", "B", "B", "B"))
 plotParallel(d, variables = c("MW", "LogP", "TPSA"), color_by = "group")
+
+## 2. Four-group parallel coordinates
+d4 <- data.frame(
+  MW = c(300, 320, 600, 620, 400, 420, 480, 500),
+  LogP = c(1, 1.5, 5, 5.5, 2.5, 3, 3.5, 4),
+  TPSA = c(40, 50, 130, 140, 70, 80, 100, 110),
+  group = rep(c("S", "M", "L", "XL"), each = 2))
+plotParallel(d4, variables = c("MW", "LogP", "TPSA"), color_by = "group")
+
+## 3. Without scaling (raw values)
+plotParallel(d, variables = c("MW", "LogP", "TPSA"),
+             color_by = "group", scale_data = FALSE)
+
+## 4. Suppress console statistics
+plotParallel(d, variables = c("MW", "LogP", "TPSA"),
+             color_by = "group", console_stats = FALSE)
 }
 }

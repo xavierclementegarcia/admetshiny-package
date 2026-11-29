@@ -128,10 +128,8 @@ app_server <- function(input, output, session) {
   observeEvent(input$cdk_smiles_csv, {
     req(input$cdk_smiles_csv)
     tryCatch({
-      d <- read.csv(input$cdk_smiles_csv$datapath,
-                    check.names = FALSE,
-                    stringsAsFactors = FALSE,
-                    header = input$cdk_csv_has_header)
+      d <- .read_csv_smart(input$cdk_smiles_csv$datapath,
+                           header = isTRUE(input$cdk_csv_has_header))
 
       ## Auto-detect columns that look like SMILES
       candidate_cols <- names(d)[grepl("smiles", names(d), ignore.case = TRUE)]
@@ -155,10 +153,8 @@ app_server <- function(input, output, session) {
     req(input$cdk_csv_smiles_col)
 
     tryCatch({
-      d <- read.csv(input$cdk_smiles_csv$datapath,
-                    check.names = FALSE,
-                    stringsAsFactors = FALSE,
-                    header = input$cdk_csv_has_header)
+      d <- .read_csv_smart(input$cdk_smiles_csv$datapath,
+                           header = isTRUE(input$cdk_csv_has_header))
 
       smiles_col <- input$cdk_csv_smiles_col
       if (!smiles_col %in% names(d)) {
@@ -439,12 +435,10 @@ app_server <- function(input, output, session) {
           if (!is.na(smi) && smi %in% names(cdk_lookup)) {
             cdk_row <- cdk_lookup[[smi]][1, , drop = FALSE]
             cdk_row$TEMP_SMILES <- NULL
-            ## Drop any original columns whose names collide with CDK-derived
-            ## names to prevent duplicated column names in the cbind result.
             orig_row <- smiles_table_rv()[i, , drop = FALSE]
             dup_cols <- intersect(names(orig_row), names(cdk_row))
             if (length(dup_cols) > 0) {
-              orig_row[[dup_cols[1]]] <- NULL
+              orig_row[dup_cols] <- NULL
             }
             cbind(orig_row, cdk_row)
           } else {
@@ -475,26 +469,32 @@ app_server <- function(input, output, session) {
   cdk_resultado <- eventReactive(input$cdk_run, {
     req(cdk_results_rv())
     tryCatch({
-      out <- applyFilters(
-        data = cdk_results_rv(), filters = input$cdk_filters,
-        lipinski = list(mw = input$cdk_mw, logp = input$cdk_logp,
-                        hba = input$cdk_hba, hbd = input$cdk_hbd,
-                        violations = input$cdk_violations),
-        veber = list(v_rb = input$cdk_v_rb, v_tpsa = input$cdk_v_tpsa,
-                     v_hb_sum = input$cdk_v_hb_sum,
-                     violations = input$cdk_veber_violations),
-        ghose = list(g_mw_min = input$cdk_g_mw[1], g_mw_max = input$cdk_g_mw[2],
-                     g_mr_min = input$cdk_g_mr[1], g_mr_max = input$cdk_g_mr[2],
-                     g_logp_min = input$cdk_g_logp[1], g_logp_max = input$cdk_g_logp[2],
-                     g_ha_min = input$cdk_g_ha[1], g_ha_max = input$cdk_g_ha[2],
-                     violations = input$cdk_ghose_violations),
-        egan = list(e_tpsa = input$cdk_e_tpsa, e_logp = input$cdk_e_logp,
-                    violations = input$cdk_egan_violations),
-        muegge = list(m_mw_min = input$cdk_m_mw[1], m_mw_max = input$cdk_m_mw[2],
-                      m_logp_min = input$cdk_m_logp[1], m_logp_max = input$cdk_m_logp[2],
-                      m_hba = input$cdk_m_hba, m_hbd = input$cdk_m_hbd,
-                      m_rb = input$cdk_m_rb, m_tpsa = input$cdk_m_tpsa,
-                      violations = input$cdk_muegge_violations)
+      out <- withCallingHandlers(
+        applyFilters(
+          data = cdk_results_rv(), filters = input$cdk_filters,
+          lipinski = list(mw = input$cdk_mw, logp = input$cdk_logp,
+                          hba = input$cdk_hba, hbd = input$cdk_hbd,
+                          violations = input$cdk_violations),
+          veber = list(v_rb = input$cdk_v_rb, v_tpsa = input$cdk_v_tpsa,
+                       v_hb_sum = input$cdk_v_hb_sum,
+                       violations = input$cdk_veber_violations),
+          ghose = list(g_mw_min = input$cdk_g_mw[1], g_mw_max = input$cdk_g_mw[2],
+                       g_mr_min = input$cdk_g_mr[1], g_mr_max = input$cdk_g_mr[2],
+                       g_logp_min = input$cdk_g_logp[1], g_logp_max = input$cdk_g_logp[2],
+                       g_ha_min = input$cdk_g_ha[1], g_ha_max = input$cdk_g_ha[2],
+                       violations = input$cdk_ghose_violations),
+          egan = list(e_tpsa = input$cdk_e_tpsa, e_logp = input$cdk_e_logp,
+                      violations = input$cdk_egan_violations),
+          muegge = list(m_mw_min = input$cdk_m_mw[1], m_mw_max = input$cdk_m_mw[2],
+                        m_logp_min = input$cdk_m_logp[1], m_logp_max = input$cdk_m_logp[2],
+                        m_hba = input$cdk_m_hba, m_hbd = input$cdk_m_hbd,
+                        m_rb = input$cdk_m_rb, m_tpsa = input$cdk_m_tpsa,
+                        violations = input$cdk_muegge_violations)
+        ),
+        warning = function(w) {
+          showNotification(w$message, type = "warning", duration = 6)
+          invokeRestart("muffleWarning")
+        }
       )
       if (nrow(out) == 0)
         showNotification("No compound meets the selected filters.",
@@ -628,18 +628,72 @@ app_server <- function(input, output, session) {
       "None"
     }
     tagList(
+      ## ---- Data & labels ----
       selectInput("cdk_cluster_heatmap_variables", "Variables", choices = numeric_cols,
                   selected = c("MW","TPSA","LogP","#H-bond acceptors","#H-bond donors","#Rotatable bonds"),
                   multiple = TRUE),
       selectInput("cdk_cluster_heatmap_id_col", "Label column (optional)", choices = c("None", cols),
                   selected = default_id),
+      selectInput("cdk_cluster_heatmap_annotation_row", "Annotate rows by",
+                  choices = c("None", cols), selected = "None"),
+
+      tags$hr(),
+
+      ## ---- Clustering ----
       selectInput("cdk_cluster_heatmap_method", "Clustering method",
                   choices = c("Ward D2" = "ward.D2", "Ward D" = "ward.D",
                               "Complete" = "complete", "Average (UPGMA)" = "average",
                               "Single" = "single", "McQuitty" = "mcquitty",
                               "Median" = "median", "Centroid" = "centroid"),
                   selected = "ward.D2"),
-      checkboxInput("cdk_cluster_heatmap_scale", "Scale variables (z-score)", TRUE)
+      selectInput("cdk_cluster_heatmap_clustering_distance", "Distance metric",
+                  choices = c("Euclidean" = "euclidean",
+                              "Correlation (1 - Pearson)" = "correlation",
+                              "Manhattan" = "manhattan", "Maximum" = "maximum",
+                              "Canberra" = "canberra", "Binary" = "binary",
+                              "Minkowski" = "minkowski"),
+                  selected = "euclidean"),
+      sliderInput("cdk_cluster_heatmap_cutree_rows", "Cut rows into N groups (0 = none)",
+                  min = 0, max = 15, value = 0, step = 1),
+      sliderInput("cdk_cluster_heatmap_cutree_cols", "Cut columns into N groups (0 = none)",
+                  min = 0, max = 10, value = 0, step = 1),
+      checkboxInput("cdk_cluster_heatmap_scale", "Scale variables (z-score)", TRUE),
+
+      tags$hr(),
+
+      ## ---- Appearance (palette is shared: cdk_palette, defined above) ----
+      selectInput("cdk_cluster_heatmap_border_color", "Cell border colour",
+                  choices = c("None (no border)" = "",
+                              "Grey80" = "grey80", "White" = "white",
+                              "Black" = "black", "Grey50" = "grey50"),
+                  selected = "grey80"),
+      selectInput("cdk_cluster_heatmap_na_col", "NA cell colour",
+                  choices = c("Grey50" = "grey50", "White" = "white",
+                              "Black" = "black", "Red" = "red"),
+                  selected = "grey50"),
+      sliderInput("cdk_cluster_heatmap_fontsize", "Font size (pt)",
+                  min = 6, max = 16, value = 10, step = 0.5),
+      selectInput("cdk_cluster_heatmap_angle_col", "Column label angle",
+                  choices = c("45 deg" = "45", "90 deg" = "90", "0 deg" = "0",
+                              "270 deg" = "270", "315 deg" = "315"),
+                  selected = "45"),
+
+      tags$hr(),
+
+      ## ---- Labels & cell values ----
+      checkboxInput("cdk_cluster_heatmap_show_rownames", "Show row labels", TRUE),
+      checkboxInput("cdk_cluster_heatmap_show_colnames", "Show column labels", TRUE),
+      checkboxInput("cdk_cluster_heatmap_display_numbers",
+                    "Show values inside cells", FALSE),
+      conditionalPanel(
+        condition = "input.cdk_cluster_heatmap_display_numbers",
+        selectInput("cdk_cluster_heatmap_number_format", "Number format",
+                    choices = c("2 decimals (%.2f)" = "%.2f",
+                                "1 decimal (%.1f)" = "%.1f",
+                                "Integer (%.0f)" = "%.0f",
+                                "3 decimals (%.3f)" = "%.3f"),
+                    selected = "%.2f")
+      )
     )
   })
 
@@ -695,22 +749,31 @@ app_server <- function(input, output, session) {
                                 smiles_col = input$cdk_smiles_col,
                                 label_col = input$cdk_label_col,
                                 max_n = input$cdk_tanimoto_max_n,
-                                method = input$cdk_agnes_method)
+                                method = input$cdk_agnes_method,
+                                k = input$cdk_tanimoto_k,
+                                dendro_style = input$cdk_dendro_style,
+                                line_width = input$cdk_dendro_lwd,
+                                label_size = input$cdk_dendro_cex,
+                                palette = input$cdk_palette)
       }
     } else {
       switch(pt,
-             "Boiled Egg" = plotBoiledEgg(cdk_resultado()),
+             "Boiled Egg" = plotBoiledEgg(cdk_resultado(), console_stats = isTRUE(input$cdk_show_cli_stats)),
              "Molecular Weight" = plotMW(cdk_resultado()),
              "TPSA" = plotTPSA(cdk_resultado()),
              "LogP" = plotLogP(cdk_resultado()),
-             "Correlation Heatmap" = plotCorrHeatmap(cdk_resultado()),
+             "Correlation Heatmap" = plotCorrHeatmap(cdk_resultado(),
+                                                     method = input$cdk_corr_method,
+                                                     console_stats = isTRUE(input$cdk_show_cli_stats)),
              "Principal Component Analysys (PCA - Chemical space)" =
                apply_palette(plotPCA(data = cdk_resultado(),
                                      variables = input$cdk_pca_variables,
                                      color_by = input$cdk_pca_color,
                                      label_by = input$cdk_pca_label,
                                      scale_data = input$cdk_pca_scale,
-                                     ellipse = input$cdk_pca_ellipse),
+                                     ellipse = input$cdk_pca_ellipse,
+                                     console_stats = isTRUE(input$cdk_show_cli_stats),
+                                     permutations = as.integer(input$cdk_permutations)),
                              input$cdk_palette, cdk_resultado(), input$cdk_pca_color),
              "t-SNE (Chemical space)" =
                apply_palette(plotTSNE(data = cdk_resultado(),
@@ -719,7 +782,9 @@ app_server <- function(input, output, session) {
                                       label_by = input$cdk_tsne_label,
                                       perplexity = input$cdk_tsne_perplexity,
                                       max_iter = input$cdk_tsne_iter,
-                                      scale_data = input$cdk_tsne_scale),
+                                      scale_data = input$cdk_tsne_scale,
+                                      console_stats = isTRUE(input$cdk_show_cli_stats),
+                                      permutations = as.integer(input$cdk_permutations)),
                              input$cdk_palette, cdk_resultado(), input$cdk_tsne_color),
              "UMAP (Chemical space)" =
                apply_palette(plotUMAP(data = cdk_resultado(),
@@ -728,35 +793,62 @@ app_server <- function(input, output, session) {
                                       label_by = input$cdk_umap_label,
                                       n_neighbors = input$cdk_umap_n_neighbors,
                                       min_dist = input$cdk_umap_min_dist,
-                                      scale_data = input$cdk_umap_scale),
+                                      scale_data = input$cdk_umap_scale,
+                                      console_stats = isTRUE(input$cdk_show_cli_stats),
+                                      permutations = as.integer(input$cdk_permutations)),
                              input$cdk_palette, cdk_resultado(), input$cdk_umap_color),
              "Parallel Coordinates" =
                apply_palette(plotParallel(data = cdk_resultado(),
                                           variables = input$cdk_parallel_variables,
                                           color_by = input$cdk_parallel_color,
-                                          scale_data = input$cdk_parallel_scale),
+                                          scale_data = input$cdk_parallel_scale,
+                                          console_stats = isTRUE(input$cdk_show_cli_stats),
+                                          permutations = as.integer(input$cdk_permutations)),
                              input$cdk_palette, cdk_resultado(), input$cdk_parallel_color),
              "Cluster Heatmap (Dendrogram)" =
-               function() plotClusterHeatmap(data = cdk_resultado(),
-                                             variables = input$cdk_cluster_heatmap_variables,
-                                             id_col = .safe_id_col(input$cdk_cluster_heatmap_id_col),
-                                             method = input$cdk_cluster_heatmap_method,
-                                             scale_data = input$cdk_cluster_heatmap_scale,
-                                             palette = input$cdk_palette),
+               function() plotClusterHeatmap(
+                 data       = cdk_resultado(),
+                 variables  = input$cdk_cluster_heatmap_variables,
+                 id_col     = .safe_id_col(input$cdk_cluster_heatmap_id_col),
+                 method     = input$cdk_cluster_heatmap_method,
+                 scale_data = input$cdk_cluster_heatmap_scale,
+                 palette    = input$cdk_palette,
+                 display_numbers    = input$cdk_cluster_heatmap_display_numbers,
+                 number_format      = input$cdk_cluster_heatmap_number_format,
+                 cutree_rows        = input$cdk_cluster_heatmap_cutree_rows,
+                 cutree_cols        = input$cdk_cluster_heatmap_cutree_cols,
+                 clustering_distance = input$cdk_cluster_heatmap_clustering_distance,
+                 border_color = {
+                   v <- input$cdk_cluster_heatmap_border_color
+                   if (is.null(v) || v == "" || v == "NA") NA else v
+                 },
+                 na_col            = input$cdk_cluster_heatmap_na_col,
+                 show_rownames     = input$cdk_cluster_heatmap_show_rownames,
+                 show_colnames     = input$cdk_cluster_heatmap_show_colnames,
+                 angle_col         = input$cdk_cluster_heatmap_angle_col,
+                 fontsize          = input$cdk_cluster_heatmap_fontsize,
+                 annotation_row    = {
+                   v <- input$cdk_cluster_heatmap_annotation_row
+                   if (is.null(v) || v == "None" || v == "") NULL else v
+                 }
+               ),
              "Violin Plot" =
                apply_palette(plotViolin(data = cdk_resultado(),
-                                         variable = input$cdk_violin_variable,
-                                         group_by = input$cdk_violin_group,
-                                         show_box = input$cdk_violin_box,
-                                         show_points = input$cdk_violin_points),
+                                        variable = input$cdk_violin_variable,
+                                        group_by = input$cdk_violin_group,
+                                        show_box = input$cdk_violin_box,
+                                        show_points = input$cdk_violin_points,
+                                        console_stats = isTRUE(input$cdk_show_cli_stats)),
                              input$cdk_palette, cdk_resultado(), input$cdk_violin_group),
              "Custom Histogram" =
-               plotHistogramCustom(data = cdk_resultado(),
-                                   variable = input$cdk_hc_variable,
-                                   bins = input$cdk_hc_bins,
-                                   group_by = input$cdk_hc_group,
-                                   show_density = input$cdk_hc_density,
-                                   show_rug = input$cdk_hc_rug)
+               apply_palette(plotHistogramCustom(data = cdk_resultado(),
+                                                 variable = input$cdk_hc_variable,
+                                                 bins = input$cdk_hc_bins,
+                                                 group_by = input$cdk_hc_group,
+                                                 show_density = input$cdk_hc_density,
+                                                 show_rug = input$cdk_hc_rug,
+                                                 console_stats = isTRUE(input$cdk_show_cli_stats)),
+                             input$cdk_palette, cdk_resultado(), input$cdk_hc_group),
       )
     }
   })
@@ -855,8 +947,7 @@ app_server <- function(input, output, session) {
     tryCatch({
       ext <- tolower(tools::file_ext(input$master_file$name))
       if (ext == "csv") {
-        d <- read.csv(input$master_file$datapath,
-                      check.names = FALSE, stringsAsFactors = FALSE)
+        d <- .read_csv_smart(input$master_file$datapath)
       } else if (ext %in% c("xlsx", "xls")) {
         if (!requireNamespace("openxlsx", quietly = TRUE)) {
           stop("The 'openxlsx' package is required to read Excel files. ",
@@ -942,6 +1033,11 @@ app_server <- function(input, output, session) {
       "Heavy Atoms (numeric) - P-gp model"         = "Heavy Atoms",
       "Total Atoms (numeric) - Ghose"              = "Total Atoms",
       "Aromatic Heavy Atoms (numeric)"             = "Aromatic Heavy Atoms",
+      "Lipinski Violations (integer)"              = "Lipinski Violations",
+      "Ghose Violations (integer)"                 = "Ghose Violations",
+      "Veber Violations (integer)"                 = "Veber Violations",
+      "Egan Violations (integer)"                  = "Egan Violations",
+      "Muegge Violations (integer)"                = "Muegge Violations",
       "GI Absorption (categorical)"                = "GI Absorption",
       "GI Absorption (numeric 0-1)"                = "GI Absorption_num",
       "BBB Permeant (categorical)"                 = "BBB Permeant",
@@ -1083,33 +1179,39 @@ app_server <- function(input, output, session) {
   master_resultado <- eventReactive(input$master_run, {
     req(master_mapped_rv())
     tryCatch({
-      out <- applyFilters(
-        data = master_mapped_rv(), filters = input$master_filters,
-        lipinski = list(mw = input$master_mw, logp = input$master_logp,
-                        hba = input$master_hba, hbd = input$master_hbd,
-                        violations = input$master_violations),
-        veber = list(v_rb = input$master_v_rb, v_tpsa = input$master_v_tpsa,
-                     v_hb_sum = input$master_v_hb_sum,
-                     violations = input$master_veber_violations),
-        ghose = list(g_mw_min = input$master_g_mw[1],
-                     g_mw_max = input$master_g_mw[2],
-                     g_mr_min = input$master_g_mr[1],
-                     g_mr_max = input$master_g_mr[2],
-                     g_logp_min = input$master_g_logp[1],
-                     g_logp_max = input$master_g_logp[2],
-                     g_ha_min = input$master_g_ha[1],
-                     g_ha_max = input$master_g_ha[2],
-                     violations = input$master_ghose_violations),
-        egan = list(e_tpsa = input$master_e_tpsa,
-                    e_logp = input$master_e_logp,
-                    violations = input$master_egan_violations),
-        muegge = list(m_mw_min = input$master_m_mw[1],
-                      m_mw_max = input$master_m_mw[2],
-                      m_logp_min = input$master_m_logp[1],
-                      m_logp_max = input$master_m_logp[2],
-                      m_hba = input$master_m_hba, m_hbd = input$master_m_hbd,
-                      m_rb = input$master_m_rb, m_tpsa = input$master_m_tpsa,
-                      violations = input$master_muegge_violations)
+      out <- withCallingHandlers(
+        applyFilters(
+          data = master_mapped_rv(), filters = input$master_filters,
+          lipinski = list(mw = input$master_mw, logp = input$master_logp,
+                          hba = input$master_hba, hbd = input$master_hbd,
+                          violations = input$master_violations),
+          veber = list(v_rb = input$master_v_rb, v_tpsa = input$master_v_tpsa,
+                       v_hb_sum = input$master_v_hb_sum,
+                       violations = input$master_veber_violations),
+          ghose = list(g_mw_min = input$master_g_mw[1],
+                       g_mw_max = input$master_g_mw[2],
+                       g_mr_min = input$master_g_mr[1],
+                       g_mr_max = input$master_g_mr[2],
+                       g_logp_min = input$master_g_logp[1],
+                       g_logp_max = input$master_g_logp[2],
+                       g_ha_min = input$master_g_ha[1],
+                       g_ha_max = input$master_g_ha[2],
+                       violations = input$master_ghose_violations),
+          egan = list(e_tpsa = input$master_e_tpsa,
+                      e_logp = input$master_e_logp,
+                      violations = input$master_egan_violations),
+          muegge = list(m_mw_min = input$master_m_mw[1],
+                        m_mw_max = input$master_m_mw[2],
+                        m_logp_min = input$master_m_logp[1],
+                        m_logp_max = input$master_m_logp[2],
+                        m_hba = input$master_m_hba, m_hbd = input$master_m_hbd,
+                        m_rb = input$master_m_rb, m_tpsa = input$master_m_tpsa,
+                        violations = input$master_muegge_violations)
+        ),
+        warning = function(w) {
+          showNotification(w$message, type = "warning", duration = 6)
+          invokeRestart("muffleWarning")
+        }
       )
       if (nrow(out) == 0) {
         showNotification("No compound meets the selected filters.",
@@ -1123,14 +1225,35 @@ app_server <- function(input, output, session) {
     })
   })
 
+  ## --------------------------------------------------------------------
+  ## M1 fix: single source of truth for the BOILED-Egg classification.
+  ## The LogP variant selected in the Boiled Egg panel drives the plot
+  ## AND the persistent GI absorption / BBB permeant columns, so the
+  ## results table, the CSV download and the report always agree.
+  master_boiledegg_data <- reactive({
+    data <- master_resultado()
+    if (is.null(data) || nrow(data) == 0) return(data)
+    choice <- input$master_boiled_egg_logp
+    ## No selection yet, or generic LogP: keep the load-time
+    ## classification (already computed with the unified rule).
+    if (is.null(choice) || !choice %in% names(data) || choice == "LogP")
+      return(data)
+    ## Reclassify GI/BBB/Pgp with the user-selected variant. The original
+    ## variant columns (WLOGP, Consensus, ...) are kept; the generic LogP
+    ## column mirrors the active source.
+    out <- data
+    out$LogP <- suppressWarnings(as.numeric(out[[choice]]))
+    computeADMETProperties(out, logp_col = choice)
+  })
+
   output$master_tabla <- renderDT({
-    req(master_resultado())
-    master_resultado()
+    req(master_boiledegg_data())
+    master_boiledegg_data()
   }, options = list(pageLength = 10, scrollX = TRUE))
 
   output$master_download <- downloadHandler(
     filename = function() "ADMET_Master_Filtered.csv",
-    content  = function(file) write.csv(master_resultado(), file,
+    content  = function(file) write.csv(master_boiledegg_data(), file,
                                         row.names = FALSE)
   )
 
@@ -1286,14 +1409,21 @@ app_server <- function(input, output, session) {
       "None"
     }
     tagList(
+      ## ---- Data & labels ----
       selectInput("master_cluster_heatmap_variables", "Variables",
                   choices = numeric_cols,
                   selected = intersect(c("MW","TPSA","LogP","#H-bond acceptors",
-                                          "#H-bond donors","#Rotatable bonds"),
-                                        numeric_cols),
+                                         "#H-bond donors","#Rotatable bonds"),
+                                       numeric_cols),
                   multiple = TRUE),
       selectInput("master_cluster_heatmap_id_col", "Label column (optional)",
                   choices = c("None", cols), selected = default_id),
+      selectInput("master_cluster_heatmap_annotation_row", "Annotate rows by",
+                  choices = c("None", cols), selected = "None"),
+
+      tags$hr(),
+
+      ## ---- Clustering ----
       selectInput("master_cluster_heatmap_method", "Clustering method",
                   choices = c("Ward D2" = "ward.D2", "Ward D" = "ward.D",
                               "Complete" = "complete",
@@ -1301,11 +1431,56 @@ app_server <- function(input, output, session) {
                               "Single" = "single", "McQuitty" = "mcquitty",
                               "Median" = "median", "Centroid" = "centroid"),
                   selected = "ward.D2"),
-      checkboxInput("master_cluster_heatmap_scale",
-                    "Scale variables (z-score)", TRUE)
+      selectInput("master_cluster_heatmap_clustering_distance", "Distance metric",
+                  choices = c("Euclidean" = "euclidean",
+                              "Correlation (1 - Pearson)" = "correlation",
+                              "Manhattan" = "manhattan", "Maximum" = "maximum",
+                              "Canberra" = "canberra", "Binary" = "binary",
+                              "Minkowski" = "minkowski"),
+                  selected = "euclidean"),
+      sliderInput("master_cluster_heatmap_cutree_rows", "Cut rows into N groups (0 = none)",
+                  min = 0, max = 15, value = 0, step = 1),
+      sliderInput("master_cluster_heatmap_cutree_cols", "Cut columns into N groups (0 = none)",
+                  min = 0, max = 10, value = 0, step = 1),
+      checkboxInput("master_cluster_heatmap_scale", "Scale variables (z-score)", TRUE),
+
+      tags$hr(),
+
+      ## ---- Appearance (palette is shared: master_palette) ----
+      selectInput("master_cluster_heatmap_border_color", "Cell border colour",
+                  choices = c("None (no border)" = "",
+                              "Grey80" = "grey80", "White" = "white",
+                              "Black" = "black", "Grey50" = "grey50"),
+                  selected = "grey80"),
+      selectInput("master_cluster_heatmap_na_col", "NA cell colour",
+                  choices = c("Grey50" = "grey50", "White" = "white",
+                              "Black" = "black", "Red" = "red"),
+                  selected = "grey50"),
+      sliderInput("master_cluster_heatmap_fontsize", "Font size (pt)",
+                  min = 6, max = 16, value = 10, step = 0.5),
+      selectInput("master_cluster_heatmap_angle_col", "Column label angle",
+                  choices = c("45 deg" = "45", "90 deg" = "90", "0 deg" = "0",
+                              "270 deg" = "270", "315 deg" = "315"),
+                  selected = "45"),
+
+      tags$hr(),
+
+      ## ---- Labels & cell values ----
+      checkboxInput("master_cluster_heatmap_show_rownames", "Show row labels", TRUE),
+      checkboxInput("master_cluster_heatmap_show_colnames", "Show column labels", TRUE),
+      checkboxInput("master_cluster_heatmap_display_numbers",
+                    "Show values inside cells", FALSE),
+      conditionalPanel(
+        condition = "input.master_cluster_heatmap_display_numbers",
+        selectInput("master_cluster_heatmap_number_format", "Number format",
+                    choices = c("2 decimals (%.2f)" = "%.2f",
+                                "1 decimal (%.1f)" = "%.1f",
+                                "Integer (%.0f)" = "%.0f",
+                                "3 decimals (%.3f)" = "%.3f"),
+                    selected = "%.2f")
+      )
     )
   })
-
   output$master_violin_controls <- renderUI({
     req(master_resultado())
     cols <- names(master_resultado())
@@ -1374,31 +1549,38 @@ app_server <- function(input, output, session) {
                                 smiles_col = input$master_smiles_col,
                                 label_col  = input$master_label_col,
                                 max_n      = input$master_tanimoto_max_n,
-                                method     = input$master_agnes_method)
+                                method     = input$master_agnes_method,
+                                k          = input$master_tanimoto_k,
+                                dendro_style = input$master_dendro_style,
+                                line_width = input$master_dendro_lwd,
+                                label_size = input$master_dendro_cex,
+                                palette    = input$master_palette)
       }
     } else {
       switch(pt,
-        "Boiled Egg" = {
-          logp_choice <- input$master_boiled_egg_logp
-          if (is.null(logp_choice) || logp_choice == "")
-            logp_choice <- "LogP"
-          data_be <- master_resultado()
-          if (logp_choice %in% names(data_be) && logp_choice != "LogP") {
-            data_be$LogP <- data_be[[logp_choice]]
-          }
-          plotBoiledEgg(data_be, logp_source = logp_choice)
-        },
+             "Boiled Egg" = {
+               logp_choice <- input$master_boiled_egg_logp
+               if (is.null(logp_choice) || logp_choice == "")
+                 logp_choice <- "LogP"
+               plotBoiledEgg(master_boiledegg_data(),
+                             logp_source = logp_choice,
+                             console_stats = isTRUE(input$master_show_cli_stats))
+             },
         "Molecular Weight" = plotMW(master_resultado()),
         "TPSA"             = plotTPSA(master_resultado()),
         "LogP"             = plotLogP(master_resultado()),
-        "Correlation Heatmap" = plotCorrHeatmap(master_resultado()),
+        "Correlation Heatmap" = plotCorrHeatmap(master_resultado(),
+                                                method = input$master_corr_method,
+                                                console_stats = isTRUE(input$master_show_cli_stats)),
         "Principal Component Analysys (PCA - Chemical space)" =
           apply_palette(plotPCA(data = master_resultado(),
                                 variables  = input$master_pca_variables,
                                 color_by   = input$master_pca_color,
                                 label_by   = input$master_pca_label,
                                 scale_data = input$master_pca_scale,
-                                ellipse    = input$master_pca_ellipse),
+                                ellipse    = input$master_pca_ellipse,
+                                console_stats = isTRUE(input$master_show_cli_stats),
+                                permutations = as.integer(input$master_permutations)),
                         input$master_palette, master_resultado(),
                         input$master_pca_color),
         "t-SNE (Chemical space)" =
@@ -1408,7 +1590,9 @@ app_server <- function(input, output, session) {
                                  label_by    = input$master_tsne_label,
                                  perplexity  = input$master_tsne_perplexity,
                                  max_iter    = input$master_tsne_iter,
-                                 scale_data  = input$master_tsne_scale),
+                                 scale_data  = input$master_tsne_scale,
+                                 console_stats = isTRUE(input$master_show_cli_stats),
+                                 permutations = as.integer(input$master_permutations)),
                         input$master_palette, master_resultado(),
                         input$master_tsne_color),
         "UMAP (Chemical space)" =
@@ -1418,14 +1602,18 @@ app_server <- function(input, output, session) {
                                  label_by     = input$master_umap_label,
                                  n_neighbors  = input$master_umap_n_neighbors,
                                  min_dist     = input$master_umap_min_dist,
-                                 scale_data   = input$master_umap_scale),
+                                 scale_data   = input$master_umap_scale,
+                                 console_stats = isTRUE(input$master_show_cli_stats),
+                                 permutations = as.integer(input$master_permutations)),
                         input$master_palette, master_resultado(),
                         input$master_umap_color),
         "Parallel Coordinates" =
           apply_palette(plotParallel(data = master_resultado(),
                                      variables   = input$master_parallel_variables,
                                      color_by    = input$master_parallel_color,
-                                     scale_data  = input$master_parallel_scale),
+                                     scale_data  = input$master_parallel_scale,
+                                     console_stats = isTRUE(input$master_show_cli_stats),
+                                     permutations = as.integer(input$master_permutations)),
                         input$master_palette, master_resultado(),
                         input$master_parallel_color),
         "Cluster Heatmap (Dendrogram)" =
@@ -1435,23 +1623,44 @@ app_server <- function(input, output, session) {
             id_col     = .safe_id_col(input$master_cluster_heatmap_id_col),
             method     = input$master_cluster_heatmap_method,
             scale_data = input$master_cluster_heatmap_scale,
-            palette    = input$master_palette
+            palette    = input$master_palette,
+            display_numbers    = input$master_cluster_heatmap_display_numbers,
+            number_format      = input$master_cluster_heatmap_number_format,
+            cutree_rows        = input$master_cluster_heatmap_cutree_rows,
+            cutree_cols        = input$master_cluster_heatmap_cutree_cols,
+            clustering_distance = input$master_cluster_heatmap_clustering_distance,
+            border_color = {
+              v <- input$master_cluster_heatmap_border_color
+              if (is.null(v) || v == "" || v == "NA") NA else v
+            },
+            na_col            = input$master_cluster_heatmap_na_col,
+            show_rownames     = input$master_cluster_heatmap_show_rownames,
+            show_colnames     = input$master_cluster_heatmap_show_colnames,
+            angle_col         = input$master_cluster_heatmap_angle_col,
+            fontsize          = input$master_cluster_heatmap_fontsize,
+            annotation_row    = {
+              v <- input$master_cluster_heatmap_annotation_row
+              if (is.null(v) || v == "None" || v == "") NULL else v
+            }
           ),
         "Violin Plot" =
           apply_palette(plotViolin(data = master_resultado(),
                                     variable    = input$master_violin_variable,
                                     group_by    = input$master_violin_group,
                                     show_box    = input$master_violin_box,
-                                    show_points = input$master_violin_points),
+                                    show_points = input$master_violin_points,
+                                   console_stats = isTRUE(input$master_show_cli_stats)),
                         input$master_palette, master_resultado(),
                         input$master_violin_group),
         "Custom Histogram" =
-          plotHistogramCustom(data         = master_resultado(),
-                              variable     = input$master_hc_variable,
-                              bins         = input$master_hc_bins,
-                              group_by     = input$master_hc_group,
-                              show_density = input$master_hc_density,
-                              show_rug     = input$master_hc_rug)
+          apply_palette(plotHistogramCustom(data = master_resultado(),
+                                            variable = input$master_hc_variable,
+                                            bins = input$master_hc_bins,
+                                            group_by = input$master_hc_group,
+                                            show_density = input$master_hc_density,
+                                            show_rug = input$master_hc_rug,
+                                            console_stats = isTRUE(input$master_show_cli_stats)),
+                        input$master_palette, master_resultado(), input$master_hc_group),
       )
     }
   })
@@ -1545,11 +1754,12 @@ app_server <- function(input, output, session) {
 
     ## ADMET Master
     if (!is.null(master_mapped_rv())) {
-      filt <- tryCatch(master_resultado(), error = function(e) NULL)
+      filt <- tryCatch(master_boiledegg_data(), error = function(e) NULL)
       datasets[["ADMET Master"]] <- list(
         raw         = master_mapped_rv(),
         filtered    = if (!is.null(filt)) filt else master_mapped_rv(),
         filters     = if (!is.null(filt)) input$master_filters else character(0),
+        logp_source = input$master_boiled_egg_logp,
         source_name = "ADMET Master Manager"
       )
     }
@@ -1601,9 +1811,9 @@ app_server <- function(input, output, session) {
       ))
     }
 
-    tags$div(
-      style = "width: 100%; height: 850px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; padding: 20px;",
-      HTML(paste(report_html_rv(), collapse = "\n"))
+    tags$iframe(
+      srcdoc = paste(report_html_rv(), collapse = "\n"),
+      style = "width: 100%; height: 850px; border: 1px solid #ddd; border-radius: 8px;"
     )
   })
 

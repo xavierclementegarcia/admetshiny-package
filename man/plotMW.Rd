@@ -16,6 +16,18 @@ A \pkg{ggplot2} object.
 Molecular weight distribution histogram
 }
 \examples{
-d <- data.frame(MW = c(300, 400, 500))
-plotMW(d)
+## 1. Approximately normal distribution (symmetric, mesokurtic)
+d1 <- data.frame(MW = c(330, 350, 360, 370, 380, 390, 395, 400, 405,
+  410, 415, 420, 430, 440, 460, 480))
+plotMW(d1)
+
+## 2. Right-skewed (leptokurtic: most compounds small, few very large)
+d2 <- data.frame(MW = c(250, 270, 280, 290, 300, 300, 310, 310, 320,
+  330, 340, 350, 360, 400, 500, 650))
+plotMW(d2)
+
+## 3. Uniform / platykurtic (flat, no central peak)
+d3 <- data.frame(MW = c(200, 250, 300, 350, 400, 450, 500, 550, 600,
+  650, 700, 230, 280, 330, 420, 570))
+plotMW(d3)
 }

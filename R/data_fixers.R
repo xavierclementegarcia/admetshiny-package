@@ -136,10 +136,17 @@ detectSMILESColumn <- function(data) {
 #' \code{"LogP"}, \code{"WLOGP"}, \code{"TPSA"}, \code{"HBD"},
 #' \code{"HBA"}, \code{"Rotatable Bonds"}, \code{"Molar Refractivity"},
 #' \code{"Heavy Atoms"}, \code{"Aromatic Heavy Atoms"},
+#' \code{"Lipinski Violations"}, \code{"Ghose Violations"},
+#' \code{"Veber Violations"}, \code{"Egan Violations"},
+#' \code{"Muegge Violations"},
 #' \code{"GI Absorption"}, \code{"GI Absorption_num"},
 #' \code{"BBB Permeant"}, \code{"BBB Permeant_num"},
 #' \code{"Pgp Substrate"}, \code{"Pgp Substrate_num"},
 #' \code{"LogS"}, \code{"LogD"}.
+#'
+#' Pre-existing violation columns are preserved (not recomputed) to respect
+#' data sources like SwissADME that compute violations with their own LogP
+#' variant.
 #'
 #' @param data A data.frame as uploaded by the user (CSV or Excel).
 #' @param mapping A named character vector where names are user column names
@@ -163,7 +170,7 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
 
   ## ----- 1. Rename columns based on mapping ----------------------------
   ## Translate the short field codes to the application's standard column
-  ## names (matching the schema used by mapADMETColumns, mapCDKDescriptors 
+  ## names (matching the schema used by mapADMETColumns, mapCDKDescriptors
   ## mapCDKDescriptors).
   code_to_standard <- c(
     "SMILES"                  = "SMILES",
@@ -179,6 +186,11 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     "Heavy Atoms"             = "#Heavy atoms",
     "Total Atoms"             = "#Total atoms",
     "Aromatic Heavy Atoms"    = "#Aromatic heavy atoms",
+    "Lipinski Violations"     = "Lipinski #violations",
+    "Ghose Violations"        = "Ghose #violations",
+    "Veber Violations"        = "Veber #violations",
+    "Egan Violations"         = "Egan #violations",
+    "Muegge Violations"       = "Muegge #violations",
     "GI Absorption"           = "GI absorption",
     "GI Absorption_num"       = "GI_absorption_num",
     "BBB Permeant"            = "BBB permeant",
@@ -189,10 +201,19 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     "LogD"                    = "LogD"
   )
 
+  mapped_codes <- mapping[!is.na(mapping) & !(mapping %in% c("None", ""))]
+  if (anyDuplicated(mapped_codes) > 0) {
+    warning("Several columns map to the same standard field: ",
+            paste(unique(mapped_codes[duplicated(mapped_codes)]),
+                  collapse = ", "),
+            "; only the last mapping in 'mapping' order will be kept; ",
+            "the others are discarded.", call. = FALSE)
+  }
+
   for (user_col in names(mapping)) {
     code <- mapping[[user_col]]
     if (is.na(code) || code == "None" || code == "") next
-    new_name <- code_to_standard[[code]]
+    new_name <- code_to_standard[code]
     if (is.na(new_name)) {
       warning("Unknown mapping code '", code, "' for column '", user_col,
               "'; skipping.")
@@ -218,7 +239,7 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     names(data)
   )
   for (col in numeric_cols) {
-    data[[col]] <- suppressWarnings(as.numeric(data[[col]]))
+    data[[col]] <- suppressWarnings(as.numeric(as.character(data[[col]])))
   }
 
   ## ----- 3. Handle ADMET numeric -> categorical -----------------------
@@ -247,7 +268,16 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     data$Pgp_num <- NULL
   }
 
-  ## ----- 4. Optionally calculate missing descriptors with CDK --------
+  ## ----- 4. If WLOGP present and LogP not mapped, set LogP = WLOGP -----
+  ## WLOGP is preferred for BOILED-Egg (official calibration), but only
+  ## if the user didn't explicitly map a different column to LogP.
+  logp_used <- "LogP"
+  if ("WLOGP" %in% names(data) && !"LogP" %in% names(data)) {
+    data$LogP <- data$WLOGP
+    logp_used <- "WLOGP"   ## provenance: LogP values ARE WLOGP values
+  }
+
+  ## ----- 5. Optionally calculate missing descriptors with CDK --------
   if (calculate_cdk && "SMILES" %in% names(data)) {
     missing_desc <- setdiff(
       c("MW", "LogP", "TPSA", "#H-bond donors", "#H-bond acceptors",
@@ -321,12 +351,7 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     }
   }
 
-  ## ----- 5. If WLOGP present and LogP not mapped, set LogP = WLOGP -----
-  ## WLOGP is preferred for BOILED-Egg (official calibration), but only
-  ## if the user didn't explicitly map a different column to LogP.
-  if ("WLOGP" %in% names(data) && !"LogP" %in% names(data)) {
-    data$LogP <- data$WLOGP
-  }
+
 
   ## ----- 6. Compute drug-likeness violation columns -------------------
   data <- computeViolationColumns(data)
@@ -343,7 +368,7 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
     stash_bbb <- if ("BBB permeant"  %in% names(data)) data[["BBB permeant"]]  else NULL
     stash_pgp <- if ("Pgp substrate" %in% names(data)) data[["Pgp substrate"]] else NULL
 
-    data <- computeADMETProperties(data)
+    data <- computeADMETProperties(data, logp_col = logp_used)
 
     if (!is.null(stash_gi))  data[["GI absorption"]] <- stash_gi
     if (!is.null(stash_bbb)) data[["BBB permeant"]]  <- stash_bbb
@@ -351,4 +376,52 @@ mapADMETColumns <- function(data, mapping, calculate_cdk = TRUE) {
   }
 
   data
+}
+
+
+#' (a) semicolon-separated European CSVs are read with
+#' \code{utils::read.csv2} (\code{sep = ";"}, \code{dec = ","});
+#' (b) comma-separated files whose quoted values look like \code{"123,45"}
+#' get a per-column numeric conversion so that \code{MW = "300,5"} does
+#' not silently degrade to \code{NA}.
+#'
+#' @param path Path to the CSV file.
+#' @param header Logical; whether the file contains a header row.
+#' @return A data.frame.
+#' @keywords internal
+.read_csv_smart <- function(path, header = TRUE) {
+  na_str <- c("NA", "", "N/A", "null")
+  peek <- readLines(path, n = 5, warn = FALSE)
+  peek <- peek[nzchar(peek)]
+  if (length(peek) == 0) {
+    return(utils::read.csv(path, header = header, check.names = FALSE,
+                           stringsAsFactors = FALSE, na.strings = na_str))
+  }
+  n_comma <- lengths(regmatches(peek[1], gregexpr(",", peek[1], fixed = TRUE)))
+  n_semi  <- lengths(regmatches(peek[1], gregexpr(";", peek[1], fixed = TRUE)))
+  if (n_semi > n_comma) {
+    utils::read.csv2(path, header = header, check.names = FALSE,
+                     stringsAsFactors = FALSE, na.strings = na_str)
+  } else {
+    d <- utils::read.csv(path, header = header, check.names = FALSE,
+                         stringsAsFactors = FALSE, na.strings = na_str)
+    for (nm in names(d)) {
+      if (is.character(d[[nm]])) {
+        vals <- trimws(d[[nm]])
+
+        looks_cm <- !is.na(vals) &
+          grepl("^-?\\d+,\\d+$", vals) &
+          !grepl("\\.", vals) &
+          !grepl("^-?\\d{1,3},\\d{3}$", vals)
+        if (any(looks_cm)) {
+          d[[nm]] <- ifelse(
+            looks_cm,
+            suppressWarnings(as.numeric(sub(",", ".", vals, fixed = TRUE))),
+            vals
+          )
+        }
+      }
+    }
+    d
+  }
 }

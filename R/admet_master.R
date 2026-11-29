@@ -246,6 +246,11 @@ admet_master_tab <- function() {
           value = "master_step4",
 
           br(),
+          checkboxInput("master_show_cli_stats",
+                        "Show statistics in R console",
+                        value = FALSE),
+          helpText("When enabled, detailed statistical results (PERMANOVA, Wilcoxon, Kruskal-Wallis, correlations) are printed to the R console"),
+          tags$hr(),
 
           selectInput("master_plot_type", "Select plot", choices = c(
             "Boiled Egg", "Molecular Weight", "TPSA", "LogP",
@@ -260,6 +265,19 @@ admet_master_tab <- function() {
             "Violin Plot",
             "Custom Histogram"
           )),
+
+          conditionalPanel(
+            condition = "input.master_plot_type == 'Correlation Heatmap'",
+            tags$div(class = "alert-primary", icon("book-open"), tags$b(" Function: "),
+                     "Heatmap of pairwise correlations between physicochemical properties."),
+            tags$div(class = "alert-primary", icon("book-open"), tags$b(" Analysis: "),
+                     "Blue = negative, red = positive correlation. Significance: * p<0.05, ** p<0.01, *** p<0.001."),
+            tags$hr(),
+            selectInput("master_corr_method", "Correlation method",
+                        choices = c("Pearson (linear)" = "pearson",
+                                    "Spearman (rank-based)" = "spearman"),
+                        selected = "pearson")
+          ),
 
           conditionalPanel(
             condition = "input.master_plot_type == 'Boiled Egg'",
@@ -299,7 +317,17 @@ admet_master_tab <- function() {
             numericInput("master_tanimoto_max_n", "Max molecules comparition", 40, min = 5, max = 200),
             selectInput("master_agnes_method", "Linking method (AGNES)",
                         choices = c("average", "complete", "single", "ward"), selected = "average"),
-            helpText("Select the column that contains the SMILES for the similarity calculation and the column you want to use as dendrogram labels.")
+            sliderInput("master_tanimoto_k", "Number of clusters (k)",
+                        min = 0, max = 10, value = 4, step = 1),
+            selectInput("master_dendro_style", "Dendrogram style",
+                        choices = c("Vertical" = "vertical",
+                                    "Horizontal" = "horizontal"),
+                        selected = "vertical"),
+            sliderInput("master_dendro_lwd", "Branch line width",
+                        min = 0.5, max = 5, value = 1.5, step = 0.5),
+            sliderInput("master_dendro_cex", "Label size",
+                        min = 0.3, max = 1.5, value = 0.8, step = 0.1),
+            helpText("Select the column that contains the SMILES for the similarity calculation and the column you want to use as dendrogram labels. The colour palette uses the selector above (Colour palette).")
           ),
 
           conditionalPanel(
@@ -309,6 +337,12 @@ admet_master_tab <- function() {
             tags$div(class = "alert-primary", icon("book-open"), tags$b(" Analysis: "),
                      "The dendrogram shows the relationship between molecules; branches close together indicate greater similarity."),
             tags$hr(),
+            selectInput("master_permutations", "PERMANOVA permutations",
+                        choices = c("99 (Quick)" = "99",
+                                    "999 (Standard)" = "999",
+                                    "9999 (Robustness)" = "9999"),
+                        selected = "999"),
+            helpText("Used by PCA, t-SNE, UMAP and Parallel Coordinates. Higher = more precise p-values but slower."),
             uiOutput("master_parallel_controls")
           ),
 
@@ -319,6 +353,12 @@ admet_master_tab <- function() {
             tags$div(class = "alert-primary", icon("book-open"), tags$b(" Analysis: "),
                      "Compounds located close together exhibit similar physicochemical profiles, while those located far apart show different characteristics."),
             tags$hr(),
+            selectInput("master_permutations", "PERMANOVA permutations",
+                        choices = c("99 (Quick)" = "99",
+                                    "999 (Standard)" = "999",
+                                    "9999 (Robustness)" = "9999"),
+                        selected = "999"),
+            helpText("Used by PCA, t-SNE, UMAP and Parallel Coordinates. Higher = more precise p-values but slower."),
             uiOutput("master_pca_controls")
           ),
 
@@ -339,6 +379,12 @@ admet_master_tab <- function() {
             tags$div(class = "alert-primary", icon("book-open"), tags$b(" Analysis: "),
                      "Tight clusters represent similar molecules; the distance between groups reflects differences in their profiles."),
             tags$hr(),
+            selectInput("master_permutations", "PERMANOVA permutations",
+                        choices = c("99 (Quick)" = "99",
+                                    "999 (Standard)" = "999",
+                                    "9999 (Robustness)" = "9999"),
+                        selected = "999"),
+            helpText("Used by PCA, t-SNE, UMAP and Parallel Coordinates. Higher = more precise p-values but slower."),
             uiOutput("master_tsne_controls")
           ),
 
@@ -349,6 +395,12 @@ admet_master_tab <- function() {
             tags$div(class = "alert-primary", icon("book-open"), tags$b(" Analysis: "),
                      "Nearby points correspond to molecules with similar physicochemical profiles; well-separated clusters indicate distinct chemical series."),
             tags$hr(),
+            selectInput("master_permutations", "PERMANOVA permutations",
+                        choices = c("99 (Quick)" = "99",
+                                    "999 (Standard)" = "999",
+                                    "9999 (Robustness)" = "9999"),
+                        selected = "999"),
+            helpText("Used by PCA, t-SNE, UMAP and Parallel Coordinates. Higher = more precise p-values but slower."),
             uiOutput("master_umap_controls")
           ),
 

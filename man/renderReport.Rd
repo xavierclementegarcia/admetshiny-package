@@ -4,7 +4,7 @@
 \alias{renderReport}
 \title{Render the ADMETShiny report to HTML, PDF, or Word}
 \usage{
-renderReport(datasets, format = "html", output_file)
+renderReport(datasets, format = "html", output_file, logp_source = NULL)
 }
 \arguments{
 \item{datasets}{Named list of dataset info lists, each containing:

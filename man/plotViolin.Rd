@@ -4,7 +4,14 @@
 \alias{plotViolin}
 \title{Violin plot}
 \usage{
-plotViolin(data, variable, group_by, show_box = TRUE, show_points = FALSE)
+plotViolin(
+  data,
+  variable,
+  group_by,
+  show_box = TRUE,
+  show_points = FALSE,
+  console_stats = TRUE
+)
 }
 \arguments{
 \item{data}{A data.frame.}
@@ -17,6 +24,9 @@ plotViolin(data, variable, group_by, show_box = TRUE, show_points = FALSE)
 
 \item{show_points}{Logical. Whether to overlay jittered points. Default
 \code{FALSE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -26,7 +36,21 @@ Produces a violin plot of a numeric variable grouped by a categorical
 variable, with an optional inner boxplot and jittered points.
 }
 \examples{
-d <- data.frame(MW = c(300, 400, 500),
-  group = c("A", "A", "B"))
-plotViolin(d, variable = "MW", group_by = "group")
+## 1. Two groups: Wilcoxon rank-sum
+d2 <- data.frame(
+  MW = c(300, 320, 350, 380, 400, 500, 520, 550, 580, 600),
+  GI = c("High", "High", "High", "High", "High",
+         "Low", "Low", "Low", "Low", "Low"))
+plotViolin(d2, variable = "MW", group_by = "GI")
+
+## 2. Four groups: Kruskal-Wallis + post-hoc pairwise
+d4 <- data.frame(
+  MW = c(300, 320, 350, 600, 620, 650, 400, 420, 450, 480, 500, 520),
+  Class = rep(c("A", "B", "C", "D"), each = 3))
+plotViolin(d4, variable = "MW", group_by = "Class",
+          show_box = TRUE, show_points = TRUE)
+
+## 3. Suppress console statistics
+plotViolin(d2, variable = "MW", group_by = "GI",
+          console_stats = FALSE)
 }

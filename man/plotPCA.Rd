@@ -10,7 +10,9 @@ plotPCA(
   color_by = "None",
   label_by = "None",
   scale_data = TRUE,
-  ellipse = TRUE
+  ellipse = TRUE,
+  console_stats = TRUE,
+  permutations = 999
 )
 }
 \arguments{
@@ -30,6 +32,12 @@ before the PCA. Default \code{TRUE}.}
 
 \item{ellipse}{Logical. Whether to draw 95\% confidence ellipses per group.
 Default \code{TRUE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
+
+\item{permutations}{Integer. Number of permutations for PERMANOVA.
+Default \code{999}. Use \code{9999} for publication quality.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -42,7 +50,27 @@ labels and variable loading arrows. Labels require the suggested package
 \pkg{ggrepel}.
 }
 \examples{
-d <- data.frame(MW = c(300, 400, 500), LogP = c(2, 3, 4),
-  TPSA = c(60, 80, 100), group = c("A", "A", "B"))
+\donttest{
+## 1. Basic PCA with grouping and 95\% confidence ellipses
+d <- data.frame(
+  MW = c(300, 400, 500, 350, 450, 380, 320, 420, 480, 360),
+  LogP = c(2, 3, 4, 2.5, 3.5, 2.8, 2.2, 3.2, 3.8, 2.6),
+  TPSA = c(60, 80, 100, 70, 90, 65, 55, 75, 95, 68),
+  group = rep(c("A", "B"), each = 5))
 plotPCA(d, variables = c("MW", "LogP", "TPSA"), color_by = "group")
+
+## 2. With compound labels (requires ggrepel)
+d$Name <- c("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10")
+plotPCA(d, variables = c("MW", "LogP", "TPSA"),
+        color_by = "group", label_by = "Name")
+
+## 3. Without scaling (centered only)
+plotPCA(d, variables = c("MW", "LogP", "TPSA"),
+        color_by = "group", scale_data = FALSE)
+
+## 4. Suppress console statistics
+plotPCA(d, variables = c("MW", "LogP", "TPSA"),
+        color_by = "group", console_stats = FALSE)
+}
+
 }

@@ -61,7 +61,22 @@
     )
   }
 }
-
+## dplyr::filter() silently drops rows whose predicate is NA
+## (missing descriptor). Make the exclusion explicit and counted.
+#' @keywords internal
+.drop_na_rows <- function(data, columns, filter_name) {
+  miss <- is.na(data[, columns, drop = FALSE])
+  rows_na <- rowSums(miss) > 0
+  if (any(rows_na)) {
+    cols_na <- unique(columns[apply(miss, 2, any)])
+    warning(sprintf(
+      "[%s] %d of %d compound(s) excluded due to missing values in: %s.",
+      filter_name, sum(rows_na), nrow(data),
+      paste(cols_na, collapse = ", ")
+    ), call. = FALSE)
+  }
+  data[!rows_na, , drop = FALSE]
+}
 ## ---------------------------- Lipinski ------------------------------------
 ## Rule of Five (Lipinski et al., 1997): MW <= 500, LogP <= 5, HBA <= 10,
 ## HBD <= 5. Up to 1 violation is usually considered acceptable, but it is
@@ -108,6 +123,7 @@ lipinskiFilter <- function(
     "Lipinski #violations"
   )
   .checkColumns(data, required_columns, "Lipinski")
+  data <- .drop_na_rows(data, required_columns, "Lipinski")
 
   filter(
     data,
@@ -173,18 +189,21 @@ ghoseFilter <- function(
   ## Determine which atom-count column to use. Prefer "#Total atoms" (the
   ## correct Ghose definition); fall back to "#Heavy atoms" for backwards
   ## compatibility with datasets that don't have the total-atom column.
-  atom_col <- if ("#Total atoms" %in% names(data)) {
+  atom_col <- if ("#Total atoms" %in% names(data) &&
+                  any(!is.na(suppressWarnings(
+                    as.numeric(data[["#Total atoms"]]))))) {
     "#Total atoms"
   } else if ("#Heavy atoms" %in% names(data)) {
     "#Heavy atoms"
   } else {
-    "#Total atoms"  ## will trigger the missing-column error below
+    "#Total atoms"
   }
 
   required_columns <- c(
     "MW", "MR", "LogP", atom_col, "Ghose #violations"
   )
   .checkColumns(data, required_columns, "Ghose")
+  data <- .drop_na_rows(data, required_columns, "Ghose")
 
   ## Use base R subsetting instead of dplyr::.data[[ ]] to avoid depending
   ## on the .data pronoun being imported. dplyr::filter supports passing
@@ -230,6 +249,7 @@ eganFilter <- function(
 
   required_columns <- c("TPSA", "LogP", "Egan #violations")
   .checkColumns(data, required_columns, "Egan")
+  data <- .drop_na_rows(data, required_columns, "Egan")
 
   filter(
     data,
@@ -295,6 +315,7 @@ mueggeFilter <- function(
     "Muegge #violations"
   )
   .checkColumns(data, required_columns, "Muegge")
+  data <- .drop_na_rows(data, required_columns, "Muegge")
 
   filter(
     data,
@@ -348,6 +369,7 @@ veberFilter <- function(
     "#H-bond acceptors", "#H-bond donors", "Veber #violations"
   )
   .checkColumns(data, required_columns, "Veber")
+  data <- .drop_na_rows(data, required_columns, "Veber")
 
   data %>%
     mutate(.hb_sum = `#H-bond acceptors` + `#H-bond donors`) %>%

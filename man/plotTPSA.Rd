@@ -16,6 +16,18 @@ A \pkg{ggplot2} object.
 TPSA distribution histogram
 }
 \examples{
-d <- data.frame(TPSA = c(40, 80, 120))
-plotTPSA(d)
+## 1. Approximately normal distribution
+d1 <- data.frame(TPSA = c(40, 50, 55, 60, 65, 70, 75, 80, 85, 90,
+  95, 100, 110, 120, 130, 140))
+plotTPSA(d1)
+
+## 2. Right-skewed (leptokurtic: most compounds have low TPSA)
+d2 <- data.frame(TPSA = c(20, 25, 30, 30, 35, 35, 40, 40, 45, 50,
+  55, 60, 80, 100, 130, 160))
+plotTPSA(d2)
+
+## 3. Bimodal (two peaks — two structural families)
+d3 <- data.frame(TPSA = c(30, 35, 40, 40, 45, 50, 90, 95, 100, 100,
+  105, 110, 115, 120, 125, 130))
+plotTPSA(d3)
 }

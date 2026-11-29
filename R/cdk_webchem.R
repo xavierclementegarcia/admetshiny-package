@@ -48,6 +48,11 @@ getSmilesFromIdentifiers <- function(ids, from = "name") {
     stop("No CID was found in PubChem for the given identifiers.",
          call. = FALSE)
   }
+  if (any(!ok)) {
+    warning(sum(!ok), " identifier(s) could not be resolved in PubChem: ",
+            paste(cid_df$query[!ok], collapse = ", "),
+            call. = FALSE)
+  }
 
   props <- webchem::pc_prop(
     cid_df$cid[ok],
@@ -55,14 +60,17 @@ getSmilesFromIdentifiers <- function(ids, from = "name") {
                    "MolecularFormula", "IUPACName")
   )
 
+  ## Keep the failed queries (cid = NA) so the user sees which ones failed,
+  ## and restore the ORIGINAL query order (stable even when two queries
+  ## resolve to the same CID, which the old match-on-cid was not)
   out <- merge(
-    cid_df[ok, c("query", "cid")],
+    cid_df[, c("query", "cid")],
     props,
     by.x = "cid", by.y = "CID",
     all.x = TRUE
   )
-
-  out <- out[order(match(out$cid, cid_df$cid[ok])), ]
+  out <- out[order(match(out$query, cid_df$query)), ]
+  rownames(out) <- NULL
 
   ## Renombrar columnas para compatibilidad con versiones anteriores
   if ("ConnectivitySMILES" %in% names(out) && !"CanonicalSMILES" %in% names(out)) {
@@ -335,6 +343,14 @@ mapCDKDescriptors <- function(cdk_df) {
 #' rotatable bonds OR if both polarity conditions fail (TPSA > 140 AND
 #' HBA + HBD > 12).
 #'
+#'
+#' Pre-existing violation columns are \strong{preserved} (not recomputed).
+#' This respects data sources like SwissADME that already compute violation
+#' counts using their own LogP variant (e.g. WLOGP or Consensus LogP).
+#' If a violation column is missing, it is computed from the physicochemical
+#' properties using the generic \code{LogP} column.
+#'
+#'
 #' @param data A data.frame with physicochemical property columns.
 #' @return A data.frame with the added violation columns.
 #' @examples
@@ -379,33 +395,70 @@ computeViolationColumns <- function(data) {
     atoms <- ha
   }
 
-  ## Lipinski (1997): MW > 500, LogP > 5, HBA > 10, HBD > 5
-  data[["Lipinski #violations"]] <-
-    (mw > 500) + (logp > 5) + (hba > 10) + (hbd > 5)
+  ## ---- Preserve pre-existing violation columns ---------------------------
+  ## Data sources like SwissADME already provide violation counts computed
+  ## with their own LogP variant (e.g. WLOGP or Consensus LogP). If we
+  ## recompute them here using the generic "LogP" column (which the user
+  ## might have mapped to a DIFFERENT LogP variant), the counts would
+  ## silently change. To avoid this, only compute a violation column when
+  ## it does NOT already exist in the data.
+  preserved <- character(0)
 
-  ## Ghose (1999): MW 160-480, MR 40-130, LogP -0.4 to 5.6, total atoms 20-70
-  data[["Ghose #violations"]] <-
-    (mw < 160 | mw > 480) + (mr < 40 | mr > 130) +
-    (logp < -0.4 | logp > 5.6) + (atoms < 20 | atoms > 70)
+  if (!"Lipinski #violations" %in% names(data)) {
+    ## Lipinski (1997): MW > 500, LogP > 5, HBA > 10, HBD > 5
+    data[["Lipinski #violations"]] <-
+      (mw > 500) + (logp > 5) + (hba > 10) + (hbd > 5)
+  } else {
+    preserved <- c(preserved, "Lipinski #violations")
+  }
 
-  ## Veber (2002): RB <= 10 AND (TPSA <= 140 OR HBA+HBD <= 12).
-  ## Violation = RB > 10 OR (TPSA > 140 AND HBA+HBD > 12). Binary (0 or 1).
-  data[["Veber #violations"]] <-
-    as.integer((rb > 10) | (tpsa > 140 & (hba + hbd) > 12))
+  if (!"Ghose #violations" %in% names(data)) {
+    ## Ghose (1999): MW 160-480, MR 40-130, LogP -0.4 to 5.6, total atoms 20-70
+    data[["Ghose #violations"]] <-
+      (mw < 160 | mw > 480) + (mr < 40 | mr > 130) +
+      (logp < -0.4 | logp > 5.6) + (atoms < 20 | atoms > 70)
+  } else {
+    preserved <- c(preserved, "Ghose #violations")
+  }
 
-  ## Egan (2000): TPSA > 131.6, LogP > 5.88
-  data[["Egan #violations"]] <-
-    (tpsa > 131.6) + (logp > 5.88)
+  if (!"Veber #violations" %in% names(data)) {
+    ## Veber (2002): RB <= 10 AND (TPSA <= 140 OR HBA+HBD <= 12).
+    ## Violation = RB > 10 OR (TPSA > 140 AND HBA+HBD > 12). Binary (0 or 1).
+    data[["Veber #violations"]] <-
+      as.integer((rb > 10) | (tpsa > 140 & (hba + hbd) > 12))
+  } else {
+    preserved <- c(preserved, "Veber #violations")
+  }
 
-  ## Muegge (2001): MW 200-600, LogP -2 to 5, HBA > 10, HBD > 5,
-  ##   RB > 15, TPSA > 150, pharmacophore points < 4.
-  ## Pharmacophore points are approximated as HBA + HBD.
-  pharma_points <- hba + hbd
-  pharma_violation <- as.integer(pharma_points < 4)
+  if (!"Egan #violations" %in% names(data)) {
+    ## Egan (2000): TPSA > 131.6, LogP > 5.88
+    data[["Egan #violations"]] <-
+      (tpsa > 131.6) + (logp > 5.88)
+  } else {
+    preserved <- c(preserved, "Egan #violations")
+  }
 
-  data[["Muegge #violations"]] <-
-    (mw < 200 | mw > 600) + (logp < -2 | logp > 5) + (hba > 10) +
-    (hbd > 5) + (rb > 15) + (tpsa > 150) + pharma_violation
+  if (!"Muegge #violations" %in% names(data)) {
+    ## Muegge (2001): MW 200-600, LogP -2 to 5, HBA > 10, HBD > 5,
+    ##   RB > 15, TPSA > 150, pharmacophore points < 4.
+    ## Pharmacophore points are approximated as HBA + HBD.
+    pharma_points <- hba + hbd
+    pharma_violation <- as.integer(pharma_points < 4)
+    data[["Muegge #violations"]] <-
+      (mw < 200 | mw > 600) + (logp < -2 | logp > 5) + (hba > 10) +
+      (hbd > 5) + (rb > 15) + (tpsa > 150) + pharma_violation
+  } else {
+    preserved <- c(preserved, "Muegge #violations")
+  }
+
+  ## Inform the user which violation columns were preserved (not recomputed)
+  if (length(preserved) > 0) {
+    message(paste0("Preserved pre-existing violation column(s) from the ",
+                   "data source (not recomputed): ",
+                   paste(preserved, collapse = ", "), ". ",
+                   "These reflect the original platform's LogP variant. ",
+                   "To recompute them, remove the column(s) before loading."))
+  }
 
   data
 }
@@ -430,6 +483,9 @@ computeViolationColumns <- function(data) {
 #' @param data A data.frame with \code{LogP}, \code{TPSA}, \code{MW},
 #'   \code{#H-bond donors} and \code{#H-bond acceptors} columns.
 #' @return A data.frame with the added ADMET property columns.
+#' @param logp_col Character. Which LogP column feeds the classifier
+#'   (\code{"LogP"} or \code{"WLOGP"}). \code{NULL} (default) resolves
+#'   automatically: \code{"LogP"} if present, else \code{"WLOGP"}.
 #' @examples
 #' \donttest{
 #' d <- data.frame(LogP = 2, TPSA = 80, MW = 300,
@@ -443,7 +499,7 @@ computeViolationColumns <- function(data) {
 #' @references Sedykh, A., Fourches, D., Duan, J., et al. (2013). Human
 #'   intestinal transporter database: QSAR modeling and virtual excretion
 #'   experiments. \emph{J. Cheminformatics} 2015, 7:21 (Metrabase P-gp data).
-computeADMETProperties <- function(data) {
+computeADMETProperties <- function(data, logp_col = NULL) {
 
   safe_get <- function(col) {
     if (col %in% names(data)) {
@@ -453,7 +509,18 @@ computeADMETProperties <- function(data) {
     }
   }
 
-  logp <- safe_get("LogP")
+  ## ----- M1: unified LogP source resolution -----
+  ## The polygon must match the column that ACTUALLY feeds the classifier,
+  ## not the mere presence of a WLOGP column in the data.
+  if (is.null(logp_col)) {
+    logp_col <- if ("LogP" %in% names(data)) "LogP" else "WLOGP"
+  }
+  if (!logp_col %in% names(data)) {
+    warning("computeADMETProperties: column '", logp_col,
+            "' not found; falling back to 'LogP'.")
+    logp_col <- "LogP"
+  }
+  logp <- safe_get(logp_col)
   tpsa <- safe_get("TPSA")
   mw   <- safe_get("MW")
   hbd  <- safe_get("#H-bond donors")
@@ -463,13 +530,12 @@ computeADMETProperties <- function(data) {
   arom <- safe_get("#Aromatic heavy atoms")
   mr   <- safe_get("MR")
 
-  ## Select the appropriate BOILED-Egg polygon based on the LogP source.
-  ## If the data has a WLOGP column, use the official WLOGP
-  ## polygons from Daina & Zoete (2016). Otherwise (CDK, ADMET Master,
-  ## which use ALogP or their own logP), use the ALogP-trained polygons.
-  use_alogp <- !"WLOGP" %in% names(data)
-  hia_poly <- if (use_alogp) .hia_polygon_alogp else .hia_polygon
-  bbb_poly <- if (use_alogp) .bbb_polygon_alogp else .bbb_polygon
+  ## Select the polygon that matches the LogP variant actually being
+  ## classified: WLOGP values -> official Daina & Zoete (2016) polygons;
+  ## any other LogP variant -> ALogP-trained polygons.
+  use_wlogp <- identical(logp_col, "WLOGP")
+  hia_poly <- if (use_wlogp) .hia_polygon else .hia_polygon_alogp
+  bbb_poly <- if (use_wlogp) .bbb_polygon else .bbb_polygon_alogp
 
   ## Classify points using point-in-polygon
   ## Polygons are stored as (TPSA, LogP) = (x, y) in R/boiled_egg_data.R

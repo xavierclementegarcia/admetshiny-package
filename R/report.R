@@ -57,6 +57,7 @@
   separator <- paste0("|", paste(rep("---|", ncol(df)), collapse = ""))
   rows <- apply(df, 1, function(row) {
     row[is.na(row)] <- ""
+    row <- gsub("\\|", "\\\\|", as.character(row))
     paste0("| ", paste(row, collapse = " | "), " |")
   })
   paste(c(header, separator, rows), collapse = "\n")
@@ -180,9 +181,271 @@ computeDatasetStats <- function(data_raw, data_filtered, filters_applied,
     filter_stats = filter_stats,
     admet_stats = admet_stats,
     additional = additional,
-    score = score
+    score = score,
+    all_stats = .compute_all_stats(filtered)
   )
 }
+
+
+## ---------------------------------------------------------------------------
+## Compute all statistical tests for the report
+##
+## Runs Wilcoxon/Kruskal-Wallis for each descriptor × categorical column,
+## Pearson/Spearman correlations between all descriptor pairs, and
+## PERMANOVA for multivariate group separation.
+##
+## @param data A data.frame (filtered data).
+## @return A list with: group_tests, corr_tests, permanova_tests, posthoc_tests
+## @keywords internal
+.compute_all_stats <- function(data) {
+
+  if (is.null(data) || nrow(data) < 3) return(NULL)
+
+  ## ---- Identify numeric and categorical columns ------------------------
+  standard_numeric <- c(
+    "MW", "LogP", "TPSA", "MR",
+    "#H-bond acceptors", "#H-bond donors",
+    "#Rotatable bonds", "#Heavy atoms"
+  )
+  numeric_cols <- intersect(standard_numeric, names(data))
+  if (length(numeric_cols) > 0) {
+    num_ok <- sapply(data[numeric_cols], function(x)
+      is.numeric(x) || suppressWarnings(all(!is.na(as.numeric(as.character(x[!is.na(x)])))))
+    )
+    numeric_cols <- numeric_cols[as.logical(num_ok)]
+  }
+
+  standard_categorical <- c(
+    "GI absorption", "BBB permeant", "Pgp substrate"
+  )
+  categorical_cols <- intersect(standard_categorical, names(data))
+  ## Also auto-detect other categorical columns (factor/character, 2-20 levels)
+  other_cats <- names(data)[sapply(names(data), function(col) {
+    if (col %in% numeric_cols || col %in% categorical_cols) return(FALSE)
+    vals <- data[[col]]
+    (is.factor(vals) || is.character(vals)) &&
+      length(unique(vals[!is.na(vals)])) >= 2 &&
+      length(unique(vals[!is.na(vals)])) <= 20
+  })]
+  categorical_cols <- unique(c(categorical_cols, other_cats))
+
+  if (length(numeric_cols) < 2 && length(categorical_cols) == 0)
+    return(NULL)
+
+  ## ---- Helper: significance stars -------------------------------------
+  sig_stars <- function(p) {
+    if (is.na(p)) return("")
+    if (p < 0.001) return("***")
+    if (p < 0.01) return("**")
+    if (p < 0.05) return("*")
+    return("ns")
+  }
+
+  results <- list(
+    group_tests = NULL,
+    corr_tests = NULL,
+    permanova_tests = NULL,
+    posthoc_tests = NULL
+  )
+
+  ## ---- 1. Group comparisons (Wilcoxon / Kruskal-Wallis) ----------------
+  if (length(numeric_cols) > 0 && length(categorical_cols) > 0) {
+    gt_rows <- .safe_rbind(lapply(numeric_cols, function(nv) {
+      .safe_rbind(lapply(categorical_cols, function(cv) {
+        vals <- suppressWarnings(as.numeric(data[[nv]]))
+        grps <- data[[cv]]
+        ok <- !is.na(vals) & !is.na(grps)
+        vals <- vals[ok]
+        grps <- grps[ok]
+        n <- length(vals)
+        n_groups <- length(unique(grps))
+        if (n < 3 || n_groups < 2) return(NULL)
+
+        if (n_groups == 2) {
+          wt <- suppressWarnings(wilcox.test(vals ~ grps))
+          groups_f <- as.factor(grps)
+          n1 <- sum(groups_f == levels(groups_f)[1])
+          n2 <- sum(groups_f == levels(groups_f)[2])
+          r_rb <- 1 - (2 * as.numeric(wt$statistic)) / (n1 * n2)
+          data.frame(
+            Variable = nv, `Grouped by` = cv, Groups = n_groups,
+            Test = "Wilcoxon", Statistic = round(as.numeric(wt$statistic), 1),
+            `p-value` = format.pval(wt$p.value, digits = 3),
+            `Effect size` = paste0("r=", round(r_rb, 2)),
+            Sig = sig_stars(wt$p.value),
+            check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
+          )
+        } else {
+          kw <- suppressWarnings(kruskal.test(vals ~ as.factor(grps)))
+          epsilon_sq <- (as.numeric(kw$statistic) - n_groups + 1) / (n - n_groups)
+          data.frame(
+            Variable = nv, `Grouped by` = cv, Groups = n_groups,
+            Test = "Kruskal-Wallis", Statistic = round(as.numeric(kw$statistic), 2),
+            `p-value` = format.pval(kw$p.value, digits = 3),
+            `Effect size` = paste0("eps2=", round(epsilon_sq, 3)),
+            Sig = sig_stars(kw$p.value),
+            check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
+          )
+        }
+      }))
+    }))
+    results$group_tests <- gt_rows
+
+    ## ---- Post-hoc for significant KW (>= 3 groups) --------------------
+    if (!is.null(gt_rows)) {
+      ph_rows <- .safe_rbind(lapply(categorical_cols, function(cv) {
+        kw_rows <- gt_rows[gt_rows$`Grouped by` == cv &
+                             gt_rows$Test == "Kruskal-Wallis" &
+                             gt_rows$Sig %in% c("*", "**", "***"), , drop = FALSE]
+        if (nrow(kw_rows) == 0) return(NULL)
+        .safe_rbind(lapply(kw_rows$Variable, function(nv) {
+          vals <- suppressWarnings(as.numeric(data[[nv]]))
+          grps <- data[[cv]]
+          ok <- !is.na(vals) & !is.na(grps)
+          vals <- vals[ok]; grps <- grps[ok]
+
+          if (requireNamespace("dunn.test", quietly = TRUE)) {
+            ## altp=TRUE: two-sided p-values; table/kw/list=FALSE: silence noise
+            dt <- suppressWarnings(
+              dunn.test::dunn.test(vals, as.factor(grps), method = "holm",
+                                   altp = TRUE, kw = FALSE, table = FALSE, list = FALSE)
+            )
+
+            if (is.null(dt)) return(NULL)
+            comps <- strsplit(dt$comparisons, " - ", fixed = TRUE)
+            ph_df <- data.frame(
+              Variable = nv,
+              `Grouped by` = cv,
+              Group1 = sapply(comps, `[`, 1),
+              Group2 = sapply(comps, `[`, 2),
+              z = round(dt$Z, 2),
+              p.adj = if (!is.null(dt$altP.adjusted)) dt$altP.adjusted else dt$P.adjusted,
+              stringsAsFactors = FALSE, row.names = NULL,
+              check.names = FALSE
+            )
+          } else {
+            ph <- suppressWarnings(
+              pairwise.wilcox.test(vals, grps, p.adjust.method = "holm")
+            )
+            ph_df <- as.data.frame(as.table(ph$p.value))
+            ph_df <- ph_df[!is.na(ph_df$Freq), , drop = FALSE]
+            if (nrow(ph_df) == 0) return(NULL)
+            ph_df$Variable <- nv
+            ph_df$`Grouped by` <- cv
+            names(ph_df)[1:3] <- c("Group1", "Group2", "p.adj")
+            ph_df$z <- NA_real_
+          }
+          ph_df$Sig <- sapply(ph_df$p.adj, function(p) {
+            if (is.na(p)) return("ns")
+            if (p < 0.001) return("***")
+            if (p < 0.01) return("**")
+            if (p < 0.05) return("*")
+            return("ns")
+          })
+          ph_df[, c("Variable", "Grouped by", "Group1", "Group2",
+                    "z", "p.adj", "Sig"), drop = FALSE]
+        }))
+      }))
+      if (!is.null(ph_rows) && nrow(ph_rows) > 0) {
+        ## Filter to significant pairs only
+        ph_rows_sig <- ph_rows[ph_rows$Sig %in% c("*", "**", "***"), ,
+                               drop = FALSE]
+        results$posthoc_tests <- if (nrow(ph_rows_sig) > 0) ph_rows_sig else NULL
+      } else {
+        results$posthoc_tests <- NULL
+      }
+    }
+  }
+
+  ## ---- 2. Correlation tests (Pearson + Spearman) -----------------------
+  if (length(numeric_cols) >= 2) {
+    num_data <- as.data.frame(
+      lapply(data[, numeric_cols, drop = FALSE],
+             function(x) suppressWarnings(as.numeric(as.character(x)))),
+      stringsAsFactors = FALSE
+    )
+    names(num_data) <- numeric_cols
+    ## Remove zero-variance
+    col_vars <- sapply(num_data, var, na.rm = TRUE)
+    num_data <- num_data[, !is.na(col_vars) & col_vars != 0, drop = FALSE]
+    if (ncol(num_data) >= 2) {
+      n_vars <- ncol(num_data)
+      pairs <- combn(n_vars, 2, simplify = FALSE)
+      ct_rows <- .safe_rbind(lapply(pairs, function(pr) {
+        v1 <- num_data[[pr[1]]]; v2 <- num_data[[pr[2]]]
+        ok <- !is.na(v1) & !is.na(v2)
+        if (sum(ok) < 3) return(NULL)
+        v1 <- v1[ok]; v2 <- v2[ok]
+        ct_p <- suppressWarnings(cor.test(v1, v2, method = "pearson"))
+        ct_s <- suppressWarnings(cor.test(v1, v2, method = "spearman"))
+        p_vals <- c(ct_p$p.value, ct_s$p.value)
+        if (all(is.na(p_vals))) {
+          p_min <- NA
+        } else {
+          p_min <- suppressWarnings(min(p_vals, na.rm = TRUE))
+        }
+        data.frame(
+          `Var 1` = names(num_data)[pr[1]],
+          `Var 2` = names(num_data)[pr[2]],
+          `Pearson r` = round(ct_p$estimate, 2),
+          `Pearson p` = format.pval(ct_p$p.value, digits = 3),
+          `Spearman r` = round(ct_s$estimate, 2),
+          `Spearman p` = format.pval(ct_s$p.value, digits = 3),
+          Sig = sig_stars(p_min),
+          check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
+        )
+      }))
+      ## Sort by absolute Pearson r (descending)
+      if (!is.null(ct_rows)) {
+        ct_rows <- ct_rows[order(-abs(as.numeric(ct_rows$`Pearson r`))), ,
+                           drop = FALSE]
+      }
+      results$corr_tests <- ct_rows
+    }
+  }
+
+  ## ---- 3. PERMANOVA (requires vegan) ----------------------------------
+  if (length(numeric_cols) >= 2 && length(categorical_cols) > 0 &&
+      requireNamespace("vegan", quietly = TRUE)) {
+    num_data <- as.data.frame(
+      lapply(data[, numeric_cols, drop = FALSE],
+             function(x) suppressWarnings(as.numeric(as.character(x)))),
+      stringsAsFactors = FALSE
+    )
+    names(num_data) <- numeric_cols
+    col_vars <- sapply(num_data, var, na.rm = TRUE)
+    num_data <- num_data[, !is.na(col_vars) & col_vars != 0, drop = FALSE]
+    if (ncol(num_data) >= 2) {
+      perm_rows <- .safe_rbind(lapply(categorical_cols, function(cv) {
+        grps <- data[[cv]]
+        ok <- complete.cases(num_data) & !is.na(grps)
+        sub_data <- num_data[ok, , drop = FALSE]
+        sub_grps <- grps[ok]
+        n <- nrow(sub_data)
+        n_groups <- length(unique(sub_grps))
+        if (n < 3 || n_groups < 2) return(NULL)
+        scaled <- scale(sub_data)
+        scaled[is.nan(scaled) | is.infinite(scaled)] <- 0
+        fit <- vegan::adonis2(dist(scaled) ~ as.factor(sub_grps),
+                              permutations = 999)
+        data.frame(
+          `Grouped by` = cv, Groups = n_groups, n = n,
+          R2 = round(fit$R2[1], 3),
+          F = round(fit$F[1], 2),
+          `p-value` = format.pval(fit$`Pr(>F)`[1], digits = 3),
+          Permutations = 999, Sig = sig_stars(fit$`Pr(>F)`[1]),
+          check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
+        )
+      }))
+      results$permanova_tests <- perm_rows
+    }
+  }
+
+  results
+}
+
+
+
 
 #' Compute a composite drug-likeness score (0-100)
 #'
@@ -245,6 +508,7 @@ computeAdditionalMetrics <- function(data) {
   tpsa <- .get_col(data, "TPSA")
   hba  <- .get_col(data, "#H-bond acceptors")
   hbd  <- .get_col(data, "#H-bond donors")
+  rb   <- .get_col(data, "#Rotatable bonds")
 
   metrics <- list()
 
@@ -324,19 +588,24 @@ computeAdditionalMetrics <- function(data) {
   }
 
   ## 6. Veber oral bioavailability (Veber et al., 2002)
-  if (!is.null(tpsa)) {
-    rb <- .get_col(data, "#Rotatable bonds")
-    if (!is.null(rb)) {
+  if (!is.null(tpsa) && !is.null(rb)) {
+    if (!is.null(hba) && !is.null(hbd)) {
+      n <- sum(!is.na(tpsa) & !is.na(rb) & !is.na(hba) & !is.na(hbd))
+      pass <- sum(rb <= 10 &
+                    (tpsa <= 140 | (hba + hbd) <= 12), na.rm = TRUE)
+      threshold_txt <- "RB <= 10 AND (TPSA <= 140 OR HBA+HBD <= 12)"
+    } else {
       n <- sum(!is.na(tpsa) & !is.na(rb))
       pass <- sum(rb <= 10 & tpsa <= 140, na.rm = TRUE)
-      metrics[[length(metrics) + 1]] <- data.frame(
-        Metric = "Veber oral bioavailability",
-        `Compliance (%)` = .pct(pass, n),
-        Threshold = "RB <= 10 AND TPSA <= 140",
-        Reference = "Veber et al., 2002",
-        check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
-      )
+      threshold_txt <- "RB <= 10 AND TPSA <= 140"
     }
+    metrics[[length(metrics) + 1]] <- data.frame(
+      Metric = "Veber oral bioavailability",
+      `Compliance (%)` = .pct(pass, n),
+      Threshold = threshold_txt,
+      Reference = "Veber et al., 2002",
+      check.names = FALSE, stringsAsFactors = FALSE, row.names = NULL
+    )
   }
 
   if (length(metrics) == 0) return(NULL)
@@ -482,7 +751,7 @@ plotDruglikenessScore <- function(data) {
 #' @param plot_dir Directory where plots will be saved.
 #' @return A named list of plot file paths.
 #' @keywords internal
-generateReportPlots <- function(data, prefix, plot_dir) {
+generateReportPlots <- function(data, prefix, plot_dir, logp_source = NULL) {
 
   paths <- list()
 
@@ -490,18 +759,21 @@ generateReportPlots <- function(data, prefix, plot_dir) {
     path <- file.path(plot_dir, paste0(prefix, "_", name, ".png"))
     tryCatch({
       if (is.function(plot_obj)) {
-        ## Base R graphics plot (e.g., plotClusterHeatmap, plotRadar,
-        ## plotTanimoto) -- use grDevices::png instead of ggsave
         grDevices::png(path, width = w, height = h, units = "in",
-                       res = 300, bg = "white")
-        tryCatch(plot_obj(), error = function(e) NULL,
-                 finally = grDevices::dev.off())
+                       res = 600, bg = "white")
+        ok <- FALSE
+        tryCatch({
+          p <- plot_obj()
+          if (inherits(p, "ggplot")) print(p)
+          ok <- TRUE
+        }, error = function(e) NULL,
+        finally = grDevices::dev.off())
+        if (ok) paths[[name]] <<- path else unlink(path)
       } else {
-        ## ggplot object
         ggplot2::ggsave(path, plot_obj, width = w, height = h,
-                        dpi = 300, bg = "white")
+                        dpi = 600, bg = "white")
+        paths[[name]] <<- path
       }
-      paths[[name]] <<- path
     }, error = function(e) {
       warning(sprintf("Could not save plot '%s': %s", name, e$message))
     })
@@ -509,22 +781,28 @@ generateReportPlots <- function(data, prefix, plot_dir) {
 
   ## BOILED-Egg
   if (all(c("LogP", "TPSA") %in% names(data))) {
-    save_plot("boiled_egg", plotBoiledEgg(data))
+    d_be <- data
+    if (!is.null(logp_source) && logp_source != "LogP" &&
+        logp_source %in% names(d_be)) {
+      d_be$LogP <- suppressWarnings(as.numeric(d_be[[logp_source]]))
+    }
+    save_plot("boiled_egg", function()
+      plotBoiledEgg(d_be, logp_source = logp_source, console_stats = FALSE))
   }
 
   ## MW distribution
   if ("MW" %in% names(data)) {
-    save_plot("mw", plotMW(data), w = 6, h = 4)
+    save_plot("mw", function() plotMW(data), w = 7, h = 4)
   }
 
   ## TPSA distribution
   if ("TPSA" %in% names(data)) {
-    save_plot("tpsa", plotTPSA(data), w = 6, h = 4)
+    save_plot("tpsa", function() plotTPSA(data), w = 7, h = 4)
   }
 
   ## LogP distribution
   if ("LogP" %in% names(data)) {
-    save_plot("logp", plotLogP(data), w = 6, h = 4)
+    save_plot("logp", function() plotLogP(data), w = 7, h = 4)
   }
 
   ## Correlation heatmap
@@ -534,7 +812,8 @@ generateReportPlots <- function(data, prefix, plot_dir) {
     names(data)
   )
   if (length(numeric_props) >= 2) {
-    save_plot("corr_heatmap", plotCorrHeatmap(data), w = 7, h = 6)
+    save_plot("corr_heatmap", function()
+      plotCorrHeatmap(data, console_stats = FALSE), w = 7, h = 6)
   }
 
   ## Cluster heatmap with dendrogram
@@ -545,12 +824,12 @@ generateReportPlots <- function(data, prefix, plot_dir) {
   ## Violations summary
   viol_cols <- paste0(c("Lipinski", "Ghose", "Veber", "Egan", "Muegge"), " #violations")
   if (any(viol_cols %in% names(data))) {
-    save_plot("violations", plotViolationsSummary(data), w = 7, h = 5)
+    save_plot("violations", function() plotViolationsSummary(data), w = 7, h = 5)
   }
 
   ## Drug-likeness score distribution
   if (any(viol_cols %in% names(data))) {
-    save_plot("score", plotDruglikenessScore(data), w = 7, h = 4)
+    save_plot("score", function() plotDruglikenessScore(data), w = 7, h = 4)
   }
 
   paths
@@ -568,7 +847,28 @@ generateReportPlots <- function(data, prefix, plot_dir) {
 buildReportMarkdown <- function(datasets, plot_paths) {
 
   lines <- character(0)
-  today <- format(Sys.Date(), "%B %d, %Y")
+  months_en <- c("January", "February", "March", "April", "May", "June",
+                 "July", "August", "September", "October", "November",
+                 "December")
+  today <- paste0(months_en[as.integer(format(Sys.Date(), "%m"))], " ",
+                  as.integer(format(Sys.Date(), "%d")), ", ",
+                  format(Sys.Date(), "%Y"))
+
+  ## ---- Cache stats per dataset (compute ONCE, reuse everywhere) --------
+  stats_cache <- setNames(
+    lapply(names(datasets), function(key) {
+      ds <- datasets[[key]]
+      tryCatch(
+        computeDatasetStats(ds$raw, ds$filtered, ds$filters, ds$source_name),
+        error = function(e) {
+          message("Statistics unavailable for dataset '", key, "': ",
+                  conditionMessage(e))
+          list(.error = conditionMessage(e))
+        }
+      )
+    }),
+    names(datasets)
+  )
 
   ## ---- Header ----
   lines <- c(lines,
@@ -602,7 +902,7 @@ buildReportMarkdown <- function(datasets, plot_paths) {
 
   summary_rows <- .safe_rbind(lapply(names(datasets), function(key) {
     ds <- datasets[[key]]
-    stats <- computeDatasetStats(ds$raw, ds$filtered, ds$filters, ds$source_name)
+    stats <- stats_cache[[key]]
     if (is.null(stats)) return(NULL)
     data.frame(
       Dataset = ds$source_name,
@@ -616,17 +916,18 @@ buildReportMarkdown <- function(datasets, plot_paths) {
   }))
   lines <- c(lines, .md_table(summary_rows), "")
 
+  sec <- 1L
   ## ---- Per-dataset sections ----
   for (i in seq_along(datasets)) {
     key <- names(datasets)[i]
     ds <- datasets[[key]]
-    stats <- computeDatasetStats(ds$raw, ds$filtered, ds$filters, ds$source_name)
+    stats <- stats_cache[[key]]
     if (is.null(stats)) next
-
+    sec <- sec + 1L
     lines <- c(lines,
-      "",
-      paste0("## ", i + 1, ". ", ds$source_name),
-      ""
+               "",
+               paste0("## ", sec, ". ", ds$source_name),
+               ""
     )
 
     ## Overview
@@ -695,6 +996,89 @@ buildReportMarkdown <- function(datasets, plot_paths) {
       ""
     )
 
+
+    ## ---- Statistical Analysis ----
+    if (!is.null(stats$all_stats)) {
+      ast <- stats$all_stats
+
+      lines <- c(lines,
+                 "### Statistical Analysis",
+                 "",
+                 paste0("Statistical tests were performed on the filtered dataset (n = ",
+                        stats$n_filtered, "). "),
+                 "Significance: \\* p<0.05, \\*\\* p<0.01, \\*\\*\\* p<0.001.",
+                 ""
+      )
+
+      ## Group comparisons
+      if (!is.null(ast$group_tests) && nrow(ast$group_tests) > 0) {
+        lines <- c(lines,
+                   "#### Group Comparisons (Univariate)",
+                   "",
+                   "Wilcoxon rank-sum test for 2 groups; Kruskal-Wallis for >= 3 groups.",
+                   "",
+                   .md_table(ast$group_tests),
+                   ""
+        )
+      }
+
+      ## Post-hoc
+      if (!is.null(ast$posthoc_tests) && nrow(ast$posthoc_tests) > 0) {
+        ph_display <- ast$posthoc_tests
+        ph_display$p.adj <- format.pval(ph_display$p.adj, digits = 3, eps = 0.001)
+        lines <- c(lines,
+                   "#### Post-hoc Dunn's Test (Holm correction, two-sided)",
+                   "",
+                   "Performed only when Kruskal-Wallis was significant (p < 0.05).",
+                   "Uses Dunn's test with global ranks from Kruskal-Wallis.",
+                   "Only significant pairs (p < 0.05) are shown.",
+                   "z > 0: Group1 has higher mean rank than Group2.",
+                   "",
+                   .md_table(ph_display),
+                   ""
+        )
+      }
+
+
+      ## Correlations
+      if (!is.null(ast$corr_tests) && nrow(ast$corr_tests) > 0) {
+        ## Show top 15 correlations
+        top_corr <- head(ast$corr_tests, 15)
+        lines <- c(lines,
+                   "#### Correlation Summary (Pearson + Spearman)",
+                   "",
+                   "Top correlations sorted by absolute Pearson r. ",
+                   "Collinearity warning: |r| >= 0.7 suggests redundant descriptors.",
+                   "",
+                   .md_table(top_corr),
+                   ""
+        )
+      }
+
+      ## PERMANOVA
+      if (!is.null(ast$permanova_tests) && nrow(ast$permanova_tests) > 0) {
+        lines <- c(lines,
+                   "#### PERMANOVA (Multivariate Group Separation)",
+                   "",
+                   "PERMANOVA (Anderson 2001) tests whether groups occupy significantly",
+                   "different regions of the multivariate descriptor space. ",
+                   "Distance: euclidean on z-scored descriptors. Permutations: 999.",
+                   "",
+                   .md_table(ast$permanova_tests),
+                   ""
+        )
+      }
+
+      ## If no stats at all
+      if (all(sapply(ast, function(x) is.null(x) || nrow(x) == 0))) {
+        lines <- c(lines,
+                   "No statistical tests could be performed (insufficient data or ",
+                   "no grouping variables detected).",
+                   ""
+        )
+      }
+    }
+
     ## Plots
     pp <- plot_paths[[key]]
     if (!is.null(pp) && length(pp) > 0) {
@@ -720,16 +1104,17 @@ buildReportMarkdown <- function(datasets, plot_paths) {
 
   ## ---- Cross-dataset comparison ----
   if (n_datasets > 1) {
+    sec <- sec + 1L
     lines <- c(lines,
       "",
-      paste0("## ", n_datasets + 2, ". Cross-Dataset Comparison"),
+      paste0("## ", sec, ". Cross-Dataset Comparison"),
       ""
     )
 
     ## Comparison table
     comp_rows <- .safe_rbind(lapply(names(datasets), function(key) {
       ds <- datasets[[key]]
-      stats <- computeDatasetStats(ds$raw, ds$filtered, ds$filters, ds$source_name)
+      stats <- stats_cache[[key]]
       if (is.null(stats)) return(NULL)
       data.frame(
         Dataset = ds$source_name,
@@ -767,9 +1152,11 @@ buildReportMarkdown <- function(datasets, plot_paths) {
   }
 
   ## ---- References ----
+  sec <- sec + 1L
   lines <- c(lines,
     "",
-    paste0("## ", n_datasets + 3, ". References"),
+
+    paste0("## ", sec, ". References"),
     "",
     "1. Lipinski, C. A., Lombardo, F., Dominy, B. W., & Feeney, P. J. (1997).",
     "   *Advanced Drug Delivery Reviews*, 23(1-3), 3-25.",
@@ -788,6 +1175,19 @@ buildReportMarkdown <- function(datasets, plot_paths) {
     "   54(13), 4459-4468.",
     "10. Teague, S. J., et al. (1999). *Angewandte Chemie International Edition*,",
     "    38(24), 3743-3748.",
+    "11. Anderson, M. J. (2001). A new method for non-parametric",
+    "    multivariate analysis of variance. *Austral Ecology*, 26, 32-46.",
+    "12. Mann, H. B., & Whitney, D. R. (1947). On a test of whether one",
+    "    of two random variables is stochastically larger than the other.",
+    "    *Ann. Math. Stat.*, 18(1), 50-60.",
+    "13. Kruskal, W. H., & Wallis, W. A. (1952). Use of ranks in",
+    "    one-criterion variance analysis. *J. Am. Stat. Assoc.*, 47(260), 583-621.",
+    "14. Pearson, K. (1895). Notes on regression and inheritance in the",
+    "    case of two parents. *Proc. R. Soc. Lond.*, 58, 240-242.",
+    "15. Spearman, C. (1904). The proof and measurement of association",
+    "    between two things. *Am. J. Psychol.*, 15(1), 72-101.",
+    "16. Sokal, R. R., & Rohlf, F. J. (1962). The comparison of dendrograms",
+    "    by objective methods. *Taxon*, 11(2), 33-40.",
     ""
   )
 
@@ -810,7 +1210,7 @@ buildReportMarkdown <- function(datasets, plot_paths) {
 #' @return Invisible \code{NULL}; called for the side-effect of writing the
 #'   rendered report to \code{output_file}.
 #' @keywords internal
-renderReport <- function(datasets, format = "html", output_file) {
+renderReport <- function(datasets, format = "html", output_file, logp_source = NULL) {
 
   if (!requireNamespace("rmarkdown", quietly = TRUE)) {
     stop("The 'rmarkdown' package is required to render reports. ",
@@ -842,7 +1242,10 @@ renderReport <- function(datasets, format = "html", output_file) {
     ds <- datasets[[key]]
     filtered <- if (!is.null(ds$filtered)) ds$filtered else ds$raw
     if (!is.null(filtered) && nrow(filtered) > 0) {
-      plot_paths[[key]] <- generateReportPlots(filtered, key, plot_dir)
+      plot_paths[[key]] <- generateReportPlots(
+        filtered, key, plot_dir,
+        logp_source = if (!is.null(datasets[[key]]$logp_source))
+          datasets[[key]]$logp_source else logp_source)
     }
   }
 
@@ -857,7 +1260,8 @@ renderReport <- function(datasets, format = "html", output_file) {
   output_format <- switch(format,
     pdf  = rmarkdown::pdf_document(fig_caption = FALSE, latex_engine = "pdflatex"),
     doc  = rmarkdown::word_document(),
-    html = rmarkdown::html_document(self_contained = TRUE),
+    html = rmarkdown::html_document(self_contained = TRUE, toc = TRUE,
+                                    toc_float = TRUE, theme = "cosmo"),
     rmarkdown::html_document(self_contained = TRUE)
   )
 

@@ -30,7 +30,7 @@ tutorial_tab <- function() {
                                tags$ul(style = "color:#555; line-height: 1.8; padding-left: 20px;",
                                        tags$li(tags$b("Search by name:"), " Enter compound names (e.g., aspirin, ibuprofen) and ADMETShiny will query PubChem to retrieve canonical SMILES via the webchem package."),
                                        tags$li(tags$b("Enter SMILES manually:"), " Paste SMILES strings directly into the text area."),
-                                       tags$li(tags$b("Upload a CSV:"), " Upload a CSV file with a SMILES column. You can also load the built-in example dataset (31 common drugs).")
+                                       tags$li(tags$b("Upload a CSV:"), " Upload a CSV file with a SMILES column. You can also load the built-in example dataset (179 common drugs).")
                                ),
                                tags$p(style = "color:#555;",
                                       "Once SMILES are loaded, select the descriptors to calculate (MW, LogP, TPSA, HBD, HBA, RB, Heavy Atoms, Aromatic Atoms, MR) and click 'Calculate molecular descriptors'. CDK will process each molecule locally."),

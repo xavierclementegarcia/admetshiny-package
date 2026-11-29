@@ -35,10 +35,17 @@ standard short field codes used by the ADMET Master Manager:
 \code{"LogP"}, \code{"WLOGP"}, \code{"TPSA"}, \code{"HBD"},
 \code{"HBA"}, \code{"Rotatable Bonds"}, \code{"Molar Refractivity"},
 \code{"Heavy Atoms"}, \code{"Aromatic Heavy Atoms"},
+\code{"Lipinski Violations"}, \code{"Ghose Violations"},
+\code{"Veber Violations"}, \code{"Egan Violations"},
+\code{"Muegge Violations"},
 \code{"GI Absorption"}, \code{"GI Absorption_num"},
 \code{"BBB Permeant"}, \code{"BBB Permeant_num"},
 \code{"Pgp Substrate"}, \code{"Pgp Substrate_num"},
 \code{"LogS"}, \code{"LogD"}.
+
+Pre-existing violation columns are preserved (not recomputed) to respect
+data sources like SwissADME that compute violations with their own LogP
+variant.
 }
 \seealso{
 \code{\link{computeViolationColumns}}, \code{\link{computeADMETProperties}},

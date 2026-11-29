@@ -85,7 +85,7 @@ plotBoiledEgg(filtered)
 
 ## Acknowledgements & Dedication
 
-* **Artwork & Design:** Special thanks to **[Jessica Isabel Murcia Astudillo 'La zorra amarilla']** for designing the scientific illustrations and visual identity of admetshiny.
+* **Artwork & Design:** Special thanks to **[Jessica Isabel Murcia Astudillo 'El Zorro Amarillo']** for designing the scientific illustrations and visual identity of admetshiny.
 * **In Memoriam:** Dedicated to the loving memory of my father, **[Carlos Xavier Garcia Navia]**, whose encouragement and guidance continue to inspire my scientific work.
 * **Special thanks** to my friends and family, who have been a fundamental pillar in my academic life
 ## References

@@ -36,6 +36,12 @@ backwards compatibility.
 The Veber violation is binary: a compound violates if it has more than 10
 rotatable bonds OR if both polarity conditions fail (TPSA > 140 AND
 HBA + HBD > 12).
+
+Pre-existing violation columns are \strong{preserved} (not recomputed).
+This respects data sources like SwissADME that already compute violation
+counts using their own LogP variant (e.g. WLOGP or Consensus LogP).
+If a violation column is missing, it is computed from the physicochemical
+properties using the generic \code{LogP} column.
 }
 \examples{
 \donttest{

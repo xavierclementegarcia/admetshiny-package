@@ -11,7 +11,9 @@ plotTSNE(
   label_by = "None",
   perplexity = 30,
   max_iter = 1000,
-  scale_data = TRUE
+  scale_data = TRUE,
+  console_stats = TRUE,
+  permutations = 999
 )
 }
 \arguments{
@@ -28,6 +30,12 @@ plotTSNE(
 \item{max_iter}{Integer. Number of iterations. Default 1000.}
 
 \item{scale_data}{Logical. Whether to scale variables. Default \code{TRUE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
+
+\item{permutations}{Integer. Number of permutations for PERMANOVA.
+Default \code{999}. Use \code{9999} for publication quality.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -40,13 +48,30 @@ and labelled. Requires the suggested packages \pkg{Rtsne} and
 }
 \examples{
 \donttest{
+## 1. Two-group t-SNE with PERMANOVA
+set.seed(42)
 d <- data.frame(
-  MW = rnorm(50, 400, 100),
-  LogP = rnorm(50, 3, 1.5),
-  TPSA = rnorm(50, 80, 40),
-  group = rep(c("A", "B"), each = 25)
-)
+  MW = c(rnorm(25, 350, 50), rnorm(25, 500, 50)),
+  LogP = c(rnorm(25, 2.5, 1), rnorm(25, 4.5, 1)),
+  TPSA = c(rnorm(25, 70, 20), rnorm(25, 100, 20)),
+  group = rep(c("A", "B"), each = 25))
 plotTSNE(d, variables = c("MW", "LogP", "TPSA"),
          color_by = "group", perplexity = 5)
+
+## 2. Four-group t-SNE
+d4 <- data.frame(
+  MW = c(rnorm(10, 300, 30), rnorm(10, 400, 30),
+         rnorm(10, 500, 30), rnorm(10, 600, 30)),
+  LogP = c(rnorm(10, 1, 0.5), rnorm(10, 2, 0.5),
+           rnorm(10, 4, 0.5), rnorm(10, 5, 0.5)),
+  TPSA = c(rnorm(10, 50, 10), rnorm(10, 70, 10),
+           rnorm(10, 90, 10), rnorm(10, 110, 10)),
+  group = rep(c("A", "B", "C", "D"), each = 10))
+plotTSNE(d4, variables = c("MW", "LogP", "TPSA"),
+         color_by = "group", perplexity = 8)
+
+## 3. Suppress console statistics
+plotTSNE(d, variables = c("MW", "LogP", "TPSA"),
+         color_by = "group", perplexity = 5, console_stats = FALSE)
 }
 }

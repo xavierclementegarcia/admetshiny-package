@@ -35,12 +35,37 @@ the full dataset. Requires the suggested package \pkg{fmsb}.
 }
 \examples{
 \donttest{
-d <- data.frame(
-  Name = c("mol1", "mol2"),
-  MW = c(300, 400), LogP = c(2, 3), TPSA = c(60, 90),
-  "#H-bond acceptors" = c(4, 5), "#H-bond donors" = c(2, 1),
-  "#Rotatable bonds" = c(3, 5), check.names = FALSE)
-plotRadar(d, id_col = "Name", ids = c("mol1", "mol2"))
+## 1. Compare 3 molecules on default properties
+d3 <- data.frame(
+  Name = c("Aspirin", "Ibuprofen", "Caffeine"),
+  MW = c(180, 206, 194),
+  LogP = c(1.2, 3.5, 0.1),
+  TPSA = c(63, 37, 62),
+  "#H-bond acceptors" = c(4, 1, 6),
+  "#H-bond donors" = c(1, 0, 0),
+  "#Rotatable bonds" = c(3, 4, 0),
+  check.names = FALSE)
+plotRadar(d3, id_col = "Name", ids = c("Aspirin", "Ibuprofen", "Caffeine"))
+
+## 2. Compare 5 molecules with custom property set
+d5 <- data.frame(
+  Name = c("Drug A", "Drug B", "Drug C", "Drug D", "Drug E"),
+  MW = c(280, 350, 420, 500, 380),
+  LogP = c(1.5, 2.8, 4.2, 5.5, 3.0),
+  TPSA = c(90, 60, 40, 30, 75),
+  "#H-bond acceptors" = c(6, 4, 2, 1, 5),
+  "#H-bond donors" = c(3, 1, 0, 0, 2),
+  "#Rotatable bonds" = c(2, 5, 8, 10, 4),
+  check.names = FALSE)
+plotRadar(d5, id_col = "Name",
+          ids = c("Drug A", "Drug B", "Drug C", "Drug D", "Drug E"),
+          props = c("MW", "LogP", "TPSA", "#H-bond acceptors",
+                    "#H-bond donors", "#Rotatable bonds"))
+
+## 3. Compare 2 molecules on a subset of properties
+plotRadar(d3, id_col = "Name",
+          ids = c("Aspirin", "Caffeine"),
+          props = c("MW", "LogP", "TPSA"))
 }
 }
 \references{

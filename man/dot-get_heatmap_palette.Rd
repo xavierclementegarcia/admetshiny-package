@@ -14,6 +14,8 @@ A character vector of colour hex codes.
 }
 \description{
 Internal helper that returns a colour vector for the cluster heatmap
-based on the selected palette name.
+based on the selected palette name. Supports the same palette names
+as the shared \code{\link{palette_selector_ui}} so that the cluster
+heatmap respects the global colour selector.
 }
 \keyword{internal}

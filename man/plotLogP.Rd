@@ -16,6 +16,18 @@ A \pkg{ggplot2} object.
 LogP distribution histogram
 }
 \examples{
-d <- data.frame(LogP = c(1, 2, 3))
-plotLogP(d)
+## 1. Approximately normal distribution (drug-like range centered ~3)
+d1 <- data.frame(LogP = c(1.5, 2.0, 2.5, 2.8, 3.0, 3.2, 3.5, 3.8,
+  4.0, 4.2, 4.5, 5.0, 1.8, 2.2, 3.3, 4.8))
+plotLogP(d1)
+
+## 2. Left-skewed (most compounds lipophilic, few hydrophilic)
+d2 <- data.frame(LogP = c(-1, 0, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5,
+  6, 4.2, 4.8, 5.2, 5.8, 6.5))
+plotLogP(d2)
+
+## 3. Platykurtic (flat, wide range of lipophilicity)
+d3 <- data.frame(LogP = c(-2, -1, 0, 1, 2, 3, 4, 5, 6, 7,
+  -1.5, 0.5, 2.5, 4.5, 6.5, 3.5))
+plotLogP(d3)
 }

@@ -4,7 +4,7 @@
 \alias{plotBoiledEgg}
 \title{BOILED-Egg plot}
 \usage{
-plotBoiledEgg(data, logp_source = NULL)
+plotBoiledEgg(data, logp_source = NULL, console_stats = TRUE)
 }
 \arguments{
 \item{data}{A data.frame that must contain the columns \code{LogP} and
@@ -16,6 +16,9 @@ BOILED-Egg. If \code{"WLOGP"}, use the official WLOGP polygons from
 Daina & Zoete (2016). If any other value (or \code{NULL}), use the
 ALogP-trained polygons. Defaults to auto-detection: if the data has
 a \code{WLOGP} column, WLOGP polygons are used; otherwise ALogP.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -28,12 +31,36 @@ Points are coloured by P-gp substrate status when a
 }
 \details{
 The BOILED-Egg model was originally calibrated with WLOGP; the application
-uses the generic \code{LogP} column as an approximation. The axes are
-TPSA on the x-axis and LogP on the y-axis.
+uses the generic \code{LogP} column as an approximation. When WLOGP
+polygons are selected (either explicitly via \code{logp_source = "WLOGP"}
+or by auto-detection from a \code{WLOGP} column in \code{data}), the
+y-axis label changes to "WLOGP" for clarity; otherwise it reads "LogP".
+The axes are TPSA on the x-axis and LogP (or WLOGP) on the y-axis.
 }
 \examples{
+## 1. Basic usage with generic LogP
 d <- data.frame(LogP = c(2, 5), TPSA = c(50, 150))
 plotBoiledEgg(d)
+
+## 2. With WLOGP column (uses official WLOGP polygons, axis label = "WLOGP")
+d2 <- data.frame(
+  LogP = c(1.5, 3.0, 4.5, 2.0, 5.5),
+  WLOGP = c(1.8, 2.8, 4.2, 2.3, 5.2),
+  TPSA = c(40, 80, 120, 60, 150))
+plotBoiledEgg(d2)
+
+## 3. With P-gp substrate classification
+d3 <- data.frame(
+  LogP = c(1.5, 3.0, 4.5, 2.0, 5.5, 3.5, 2.8, 4.0),
+  TPSA = c(40, 80, 120, 60, 150, 90, 70, 100),
+  `Pgp substrate` = c("Yes", "No", "Yes", "No", "Yes", "No", "No", "Yes"),
+  check.names = FALSE)
+plotBoiledEgg(d3)
+
+## 4. Explicitly choose ALogP polygons
+plotBoiledEgg(d2, logp_source = "ALogP")
+
+
 }
 \references{
 Daina, A., & Zoete, V. (2016). A boiled egg to predict

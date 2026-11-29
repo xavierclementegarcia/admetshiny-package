@@ -4,7 +4,7 @@
 \alias{generateReportPlots}
 \title{Generate and save all plots for a dataset as PNG files}
 \usage{
-generateReportPlots(data, prefix, plot_dir)
+generateReportPlots(data, prefix, plot_dir, logp_source = NULL)
 }
 \arguments{
 \item{data}{A data.frame (filtered data).}

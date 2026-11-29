@@ -4,11 +4,15 @@
 \alias{computeADMETProperties}
 \title{Compute BOILED-Egg ADMET properties}
 \usage{
-computeADMETProperties(data)
+computeADMETProperties(data, logp_col = NULL)
 }
 \arguments{
 \item{data}{A data.frame with \code{LogP}, \code{TPSA}, \code{MW},
 \code{#H-bond donors} and \code{#H-bond acceptors} columns.}
+
+\item{logp_col}{Character. Which LogP column feeds the classifier
+(\code{"LogP"} or \code{"WLOGP"}). \code{NULL} (default) resolves
+automatically: \code{"LogP"} if present, else \code{"WLOGP"}.}
 }
 \value{
 A data.frame with the added ADMET property columns.

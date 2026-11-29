@@ -10,7 +10,19 @@ plotClusterHeatmap(
   id_col = NULL,
   method = "ward.D2",
   scale_data = TRUE,
-  palette = "default"
+  palette = "default",
+  display_numbers = FALSE,
+  number_format = "\%.2f",
+  cutree_rows = 0,
+  cutree_cols = 0,
+  clustering_distance = "euclidean",
+  border_color = "grey80",
+  na_col = "grey50",
+  show_rownames = TRUE,
+  show_colnames = TRUE,
+  angle_col = 45,
+  fontsize = 10,
+  annotation_row = NULL
 )
 }
 \arguments{
@@ -32,7 +44,47 @@ before clustering. Default \code{TRUE}.}
 
 \item{palette}{Character. Colour palette name: one of \code{"default"},
 \code{"viridis"}, \code{"magma"}, \code{"inferno"}, \code{"RdBu"},
-\code{"Set1"}, \code{"Set2"}. Default \code{"default"} (red-blue).}
+\code{"Set1"}, \code{"Set2"}, \code{"Dark2"}, \code{"Spectral"}.
+Default \code{"default"} (blue-white-red, optimal for z-scores).}
+
+\item{display_numbers}{Logical. If \code{TRUE}, display the numeric value
+inside each cell. Default \code{FALSE}.}
+
+\item{number_format}{Character. C-style format string for the displayed
+cell values, e.g. \code{"\%.2f"}. Default \code{"\%.2f"}.}
+
+\item{cutree_rows}{Integer. Number of clusters to cut the row dendrogram
+into (draws coloured borders between groups). \code{0} = no cut.
+Default \code{0}.}
+
+\item{cutree_cols}{Integer. Number of clusters to cut the column dendrogram
+into. \code{0} = no cut. Default \code{0}.}
+
+\item{clustering_distance}{Character. Distance metric for clustering:
+one of \code{"euclidean"}, \code{"maximum"}, \code{"manhattan"},
+\code{"canberra"}, \code{"binary"}, \code{"minkowski"}, or
+\code{"correlation"} (1 - Pearson). Default \code{"euclidean"}.}
+
+\item{border_color}{Character. Cell border colour. \code{NA} = no border.
+Default \code{"grey80"}.}
+
+\item{na_col}{Character. Colour for \code{NA} cells.
+Default \code{"grey50"}.}
+
+\item{show_rownames}{Logical. Show row (compound) labels. Default \code{TRUE}.}
+
+\item{show_colnames}{Logical. Show column (descriptor) labels.
+Default \code{TRUE}.}
+
+\item{angle_col}{Numeric. Rotation angle for column labels:
+\code{0}, \code{45}, \code{90}, \code{270}, or \code{315}.
+Default \code{45}.}
+
+\item{fontsize}{Numeric. Base font size in pt. Default \code{10}.}
+
+\item{annotation_row}{Either a \code{data.frame} with row annotations, or
+a single string naming a column in \code{data} to use as a grouping
+factor. Row names must match the compound labels. Default \code{NULL}.}
 }
 \value{
 Invisible \code{NULL}; called for the side-effect of drawing the
@@ -45,21 +97,52 @@ The properties (columns) are also clustered and the column dendrogram
 appears on top. Values are z-score standardized per property.
 }
 \details{
-The plot is rendered using pheatmap package graphics so it works without additional
-dependencies beyond what the package already requires.
+The plot is rendered using the \pkg{pheatmap} package. The cophenetic
+correlation coefficient (Sokal & Rohlf, 1962) is reported in the title
+as a measure of how faithfully the dendrogram preserves the original
+pairwise distances.
 }
 \examples{
+\donttest{
+## 1. Basic cluster heatmap
 d <- data.frame(
-  Name = c("A", "B", "C", "D"),
-  MW = c(300, 350, 600, 320),
-  LogP = c(2, 3, 5, 1),
-  TPSA = c(50, 60, 120, 40),
-  check.names = FALSE
-)
+  Name = c("Drug A", "Drug B", "Drug C", "Drug D", "Drug E",
+           "Drug F", "Drug G", "Drug H"),
+  MW = c(300, 350, 600, 320, 450, 380, 500, 410),
+  LogP = c(2, 3, 5, 1, 4, 2.5, 4.5, 3.5),
+  TPSA = c(50, 60, 120, 40, 90, 70, 100, 80),
+  MR = c(70, 85, 130, 65, 100, 80, 110, 95),
+  check.names = FALSE)
 plotClusterHeatmap(d, id_col = "Name")
+
+## 2. With cell values and dendrogram cutting
+plotClusterHeatmap(d, id_col = "Name", display_numbers = TRUE,
+                   cutree_rows = 2, cutree_cols = 2,
+                   palette = "viridis")
+
+## 3. With Spearman correlation distance and average linkage
+plotClusterHeatmap(d, id_col = "Name",
+                   clustering_distance = "correlation",
+                   method = "average")
+
+## 4. With row annotation (grouping by a categorical column)
+d$Class <- c("A", "A", "B", "A", "B", "A", "B", "B")
+plotClusterHeatmap(d, id_col = "Name",
+                   annotation_row = "Class",
+                   cutree_rows = 2)
+
+## 5. Custom appearance
+plotClusterHeatmap(d, id_col = "Name",
+                   border_color = NA,
+                   fontsize = 12, angle_col = 90,
+                   palette = "Spectral")
+}
 }
 \references{
 Murtagh, F., & Contreras, P. (2012). Algorithms for
 hierarchical clustering: an overview. \emph{Wiley Interdisciplinary
 Reviews: Data Mining and Knowledge Discovery}, 2(1), 86-97.
+
+Sokal, R. R., & Rohlf, F. J. (1962). The comparison of dendrograms by
+objective methods. \emph{Taxon}, 11(2), 33-40.
 }

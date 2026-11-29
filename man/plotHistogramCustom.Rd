@@ -10,7 +10,8 @@ plotHistogramCustom(
   bins = 30,
   group_by = "None",
   show_density = TRUE,
-  show_rug = FALSE
+  show_rug = FALSE,
+  console_stats = TRUE
 )
 }
 \arguments{
@@ -27,6 +28,9 @@ groups, or \code{"None"}.}
 Default \code{TRUE}.}
 
 \item{show_rug}{Logical. Show a rug plot at the bottom. Default \code{FALSE}.}
+
+\item{console_stats}{Logical. If \code{TRUE} (default), print detailed
+statistical results to the R console. Set to \code{FALSE} to suppress.}
 }
 \value{
 A \pkg{ggplot2} object.
@@ -40,7 +44,25 @@ the user to pick any numeric variable (including user-supplied columns
 from CSV uploads, ADMET probabilities, etc.).
 }
 \examples{
-d <- data.frame(MW = c(300, 400, 500, 350, 450, 380),
-  group = c("A", "A", "B", "B", "C", "C"))
-plotHistogramCustom(d, variable = "MW", group_by = "group")
+## 1. Ungrouped: Shapiro-Wilk normality test
+d1 <- data.frame(MW = c(300, 350, 400, 320, 380, 360, 340, 370, 390, 330))
+plotHistogramCustom(d1, variable = "MW")
+
+## 2. Two groups: Wilcoxon rank-sum (Mann-Whitney U)
+d2 <- data.frame(
+  MW = c(300, 320, 350, 380, 400, 500, 520, 550, 580, 600),
+  GI = c("High", "High", "High", "High", "High",
+         "Low", "Low", "Low", "Low", "Low"))
+plotHistogramCustom(d2, variable = "MW", group_by = "GI")
+
+## 3. Four groups: Kruskal-Wallis + post-hoc (Holm correction)
+d3 <- data.frame(
+  MW = c(300, 320, 350, 600, 620, 650, 400, 420, 450, 480, 500, 520),
+  Class = rep(c("A", "B", "C", "D"), each = 3))
+plotHistogramCustom(d3, variable = "MW", group_by = "Class",
+                   bins = 15, show_density = TRUE, show_rug = TRUE)
+
+## 4. Suppress console statistics
+plotHistogramCustom(d2, variable = "MW", group_by = "GI",
+                   console_stats = FALSE)
 }
